@@ -4,7 +4,8 @@
 // clone-cut days passed, 🏛️ holidays, free rooms), then the view itself with crops around today (the staircase, the
 // room's next lot in the same row, projections taking a window, stale and superseded ones not, copies and missing lots
 // left out, a flip with no harvest estimated, a long bloom held to 9 weeks back), every window for the next 12 months listed
-// under the chart (taken by a lot or a projection, or open), the filters, a building device,
+// under the chart (taken by a lot or a projection, or open; a taken one's clones cut on its lot's own Cutting Clones day),
+// the filters, a building device,
 // Prev / Next / Today, a bar opening its task, the day rolling over, the figures matching CropLabourWizard's default
 // recipe, and no sideways page scroll on a tablet.
 import { fixtureDb, makeChecker, fresh, openSitka, loadSingle, leave, splitFiles, openSplit, openTool } from './lib/helpers.mjs';
@@ -116,6 +117,27 @@ export async function run(b, BASE) {
     check('free rooms: none for Oct 30 (Heron 2 harvests Oct 27), Heron 2 for Nov 6, all three from Nov 13 (the Albatross crops harvest the week before)',
         JSON.stringify(w['2026-10-30'].free) === '[]' && JSON.stringify(w['2026-11-06'].free) === '["Heron 2"]' && w['2026-11-13'].free.length === 3 && w['2026-11-20'].free.length === 3,
         JSON.stringify([w['2026-10-30'].free, w['2026-11-06'].free, w['2026-11-13'].free]));
+
+    // A taken window's clones are cut on its lot's own Cutting Clones day, as CropLabourWizard set it (user request
+    // 2026-12-09): not the default recipe's Saturday 34 days before the flip
+    const own = await b.run(main, `
+        const data = { lots: { A: {}, B: {} }, rooms: { G1: { name: 'Grow 1', isFlowering: true }, G2: { name: 'Grow 2', isFlowering: true }, G3: { name: 'Grow 3', isFlowering: true } } };
+        const room = { A: 'G2', B: 'G3', 'G1-TBA-01': 'G1' };
+        const e = (id, lotId, taskType, date, extra = {}) => ({ id, sourceTool: 'CropLabourWizard', lotId, taskType, date, ...extra });
+        const evs = [e('fA', 'A', 'flip', '2026-12-04'), e('cA', 'A', 'clone_cut_prep', '2026-10-28'), e('cA2', 'A', 'clone_cut_prep', '2026-11-04'),
+            e('cAx', 'A', 'clone_cut_prep', '2026-10-21', { copyOf: 'cA' }), e('fB', 'B', 'flip', '2026-12-11'),
+            e('fP', 'G1-TBA-01', 'flip', '2026-12-18', { sourceTool: 'CropProjection', roomId: 'G1' }), e('cP', 'G1-TBA-01', 'clone_cut_prep', '2026-11-11', { sourceTool: 'CropProjection', roomId: 'G1' })];
+        const crops = launchCrops(data, evs, evs, ev => room[ev.lotId], '2026-10-29');
+        const M = launchModel(crops, { asOf: '2026-10-26', today: '2026-10-29', rooms: Object.entries(data.rooms).map(([id, r]) => ({ id, name: r.name })) });
+        const w = f => M.windows.find(x => x.flip === f);
+        return { A: crops.find(c => c.lotId === 'A').cut, B: crops.find(c => c.lotId === 'B').cut, P: crops.find(c => c.projected).cut,
+            dec4: { cut: w('2026-12-04').cut, by: w('2026-12-04').by.map(c => c.lotId + ':' + c.cut) },
+            dec18: w('2026-12-18').holidays.map(h => h.what + ':' + h.holiday.name + ':' + h.date) };`);
+    check('a crop\'s cut is its own first Cutting Clones (Wed Oct 28), not a later one or a 📋 copy; none when it has no Cutting Clones; a projection\'s its own',
+        own.A === '2026-10-28' && own.B === null && own.P === '2026-11-11', JSON.stringify(own));
+    check('…the window it takes keeps the default recipe\'s Saturday for an open week, its crop carries its own day',
+        own.dec4.cut === '2026-10-31' && JSON.stringify(own.dec4.by) === '["A:2026-10-28"]', JSON.stringify(own.dec4));
+    check('…and 🏛️ is looked for on that day: TBA-01 cuts on Remembrance Day', JSON.stringify(own.dec18) === '["Clone cut:Remembrance Day:2026-11-11"]', JSON.stringify(own.dec18));
 
     // A long bloom (flipped 11 weeks ago, still in bloom): row 1 goes back no further than 9 weeks, every 🚀 stays in range
     const long = await b.run(main, `
@@ -271,6 +293,17 @@ export async function run(b, BASE) {
         JSON.stringify(win(fri(3))));
     check('L101 takes its week; Grow 1\'s superseded TBA-02 flipping then isn\'t listed', !win(fri(5))?.open && !win(fri(5)).projected && win(fri(5)).cells[4].includes('L101 · Grow 1') && !win(fri(5)).cells[4].includes('TBA-02'),
         JSON.stringify(win(fri(5))));
+    const sat = f => add(f, -34);
+    check('Cut clones: an open window\'s is the default recipe\'s Saturday, 34 days before its flip', v.windows.filter(x => x.open).every(x => x.cells[2] === D(sat(x.flip))),
+        JSON.stringify(v.windows.filter(x => x.open).slice(0, 3).map(x => x.cells[2])));
+    check('…a taken window with no Cutting Clones on its lot\'s schedule says —', win(fri(5))?.cells[2] === '—' && win(fri(3))?.cells[2] === '—', JSON.stringify([win(fri(5))?.cells, win(fri(3))?.cells]));
+    // L101's clones moved to the Wednesday (user request 2026-12-09: the column showed the Saturday all the same)
+    const wed = add(fri(5), -37);
+    v = await b.run(main, `DB.data.calendarEvents.push({ id: 'ev_lw_c101', date: '${wed}', title: 'Cutting Clones L101', sourceTool: 'CropLabourWizard', lotId: 'L101', taskType: 'clone_cut_prep', roomPhase: 'cloning' });
+        Calendar.render(); ${READ}`);
+    check('…a lot\'s own Cutting Clones day once it has one: L101\'s Wednesday, not the window\'s Saturday', win(fri(5))?.cells[2] === D(wed) && new Date(wed + 'T12:00').getDay() === 3,
+        JSON.stringify(win(fri(5))?.cells));
+    v = await b.run(main, `DB.data.calendarEvents = DB.data.calendarEvents.filter(e => e.id !== 'ev_lw_c101'); Calendar.render(); ${READ}`);
     check('the open ones say 🚀 open with the rooms free, and the summary counts them: 1 taken by lots · 1 projected · 50 open',
         v.windows.filter(x => x.open).length === 50 && v.windows.filter(x => x.open).every(x => x.cells[4] === '🚀 open' && x.cells[5] !== '—') && v.sub.includes('1 taken by lots · 1 projected · 50 🚀 open'),
         JSON.stringify([v.sub, v.windows.filter(x => x.open).length]));
