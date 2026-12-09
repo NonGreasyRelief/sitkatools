@@ -6,6 +6,7 @@ Format: `date · decision`. "undated" means the doc recorded no date.
 
 ## Suite and SitkaTools
 
+- 2026-12-09 · 🌿 Mothers' ✂️ Clone cuts ahead takes a lot's Cutting Clones as 🚀's Cut clones does: its own task's day as set in CropLabourWizard, its first by date when it has more than one (it took the one stored first)
 - 2026-12-09 · 🚀 Launch windows' 12-month list: Cut clones on a taken window is its lot's own ✂️ Cutting Clones day as set in CropLabourWizard (a projected lot's too; — when it has none), not the default recipe's Saturday 34 days before the flip; an open window keeps the default (user request: a lot moved to a Wednesday cut still showed the Saturday)
 - 2026-11-25 · a remembered folder opens through `DbFolder.reopen`: the start screen is put away before the browser is asked, and a folder the browser won't hand back says why and goes on to the folder picker (user bug: in Edge the start screen's 📁 Open did nothing)
 - 2026-11-11 · DailyWizard's steps get four buttons in edit mode — 📷 Take picture, 🎥 Take video, 🖼 Upload picture, 🎞 Upload video; Take on a laptop opens the webcam in DailyWizard (📸 Snap; ⏺ Record / ⏹ Stop, MP4 with H.264, at most 5 minutes; ↺ Retake), on a tablet its camera app as before; in 📁 folder mode 💾 Save to Media (one click, so a bad shot can be retaken first) writes it straight into the database folder's Media folder, which OneDrive syncs to SharePoint, removing the step's old versions there; the 📤 download link stays

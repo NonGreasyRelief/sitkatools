@@ -2,7 +2,8 @@
 // and projected (CropLabourWizard's 🌿 mothers from clones), is a bar by Mother room from its move-in to Retire Mothers,
 // solid from the day its mothers are mature (the recipe's 🌿 Mature from, flagged motherMature on its event; the
 // built-in's Second leaf pick for lots generated before). Below it, the clone cuts ahead with the mothers mature on each
-// one's day. Checked: the rules on a fixed day, then the view (rows, bars, summary, the cuts table and its ⚠️, Check
+// one's day, on the day each lot's own Cutting Clones is set to. Checked: the rules on a fixed day, then the view (rows,
+// bars, summary, the cuts table, a cut moved to a Wednesday, and its ⚠️, Check
 // these, a bar opening its task), filters, Prev / Next / Today shared with 🚀, the day rolling over, a building device,
 // no sideways scroll on a tablet, and the hub's fallback matching CropLabourWizard's built-in mother recipe.
 import { fixtureDb, makeChecker, fresh, openSitka, loadSingle, leave, splitFiles, openSplit, openTool } from './lib/helpers.mjs';
@@ -121,6 +122,21 @@ export async function run(b, BASE) {
     check('✂️ Clone cuts ahead: L100 (M100 mature), L200 (⚠️ none), the projected R1G1-TBA-01 (R1G1-TBAMOM-01); not the mother lot M160\'s',
         v.cuts.length === 3 && v.cuts[0][1] === 'L100' && v.cuts[0][3].startsWith('M100') && v.cuts[1][1] === 'L200' && v.cuts[1][3].includes('No mothers mature')
         && v.cuts[2][1].startsWith('R1G1-TBA-01') && v.cuts[2][1].includes('projected') && v.cuts[2][3].startsWith('R1G1-TBAMOM-01'), JSON.stringify(v.cuts));
+    // A lot's own Cutting Clones day, as CropLabourWizard set it, as 🚀's Cut clones (user request 2026-12-09): L200's moved
+    // to next Wednesday, when M100 is mature
+    const D = s => new Date(s + 'T12:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '') + (s.slice(0, 4) !== TODAY.slice(0, 4) ? `, ${s.slice(0, 4)}` : '');
+    const wed = add(MONDAY, 9);
+    v = await b.run(main, `DB.data.calendarEvents.find(e => e.id === 'ev_mv_L200_cut').date = '${wed}'; Calendar.onDbChanged(); Calendar.render(); ${READ}`);
+    let l200 = v.cuts.filter(x => x[1] === 'L200');
+    check('…a lot whose Cutting Clones moved to a Wednesday is listed on that Wednesday, with the mothers mature that day (M100)',
+        l200.length === 1 && l200[0][0] === D(wed) && new Date(wed + 'T12:00').getDay() === 3 && l200[0][3].includes('M100'), JSON.stringify(v.cuts));
+    v = await b.run(main, `DB.data.calendarEvents.find(e => e.id === 'ev_mv_L200_cut').date = '${t(46)}';
+        DB.data.calendarEvents.push({ id: 'ev_mv_L200_cut2', date: '${wed}', title: 'Blue Test#L200, Cutting Clones', sourceTool: 'CropLabourWizard', lotId: 'L200', taskType: 'clone_cut_prep', roomPhase: 'cloning' });
+        Calendar.onDbChanged(); Calendar.render(); ${READ}`);
+    l200 = v.cuts.filter(x => x[1] === 'L200');
+    check('…a lot with two Cutting Clones is listed once, on its first by date (as 🚀 takes it), not on the one stored first',
+        l200.length === 1 && l200[0][0] === D(wed), JSON.stringify(v.cuts));
+    v = await b.run(main, `DB.data.calendarEvents = DB.data.calendarEvents.filter(e => e.id !== 'ev_mv_L200_cut2'); Calendar.onDbChanged(); Calendar.render(); ${READ}`);
     check('⚠️ Check these: M160 with no mature day, R1G1-TBAMOM-02 never made, M170 with no schedule',
         v.checks.some(x => x.includes('M160') && x.includes('Mature from')) && v.checks.some(x => x.includes('R1G1-TBAMOM-02') && x.includes('passed'))
         && v.checks.some(x => x.includes('Lot M170') && x.includes('no Retire Mothers')) && v.checks.length === 3, JSON.stringify(v.checks));

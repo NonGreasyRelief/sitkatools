@@ -18362,14 +18362,18 @@
                 // The mother lots the filters leave (task-type filters aside); on a building device only its building's rooms
                 const retires = this.filteredEvents('taskType').filter(ev => ev.taskType === 'retire' && inBuilding(roomOf(ev)));
                 const crops = motherCrops(data, retires, this.shownEvents, roomOf, today);
-                // The clone cuts: each bloom lot's Cutting Clones (a lot with a flip or harvest), real or projected. The room filter
-                // doesn't apply (a cut is in a cloning room); building, lot and strain do
+                // The clone cuts: each bloom lot's Cutting Clones (a lot with a flip or harvest), real or projected, on the day its own
+                // task is set to in CropLabourWizard, never a day worked out from its flip: its first by date, as 🚀's Cut clones
+                // and the bar tooltip take it (user request 2026-12-09). The room filter doesn't apply (a cut is in a cloning
+                // room); building, lot and strain do
                 const bloom = new Set(this.shownEvents.filter(ev => ev.taskType === 'flip' || ev.taskType === 'harvest').map(ev => ev.sourceTool + '|' + ev.lotId));
                 const seenCut = new Set();
                 const cuts = this.filteredEvents(['taskType', 'room']).filter(ev => ev.taskType === 'clone_cut_prep' && !('copyOf' in ev) && ev.lotId
+                        && /^\d{4}-\d{2}-\d{2}$/.test(ev.date || '')
                         && (ev.sourceTool === 'CropLabourWizard' || ev.sourceTool === 'CropProjection') && bloom.has(ev.sourceTool + '|' + ev.lotId)
-                        && (ev.sourceTool === 'CropProjection' ? !!rooms[ev.roomId] : !!data.lots?.[ev.lotId])
-                        && !seenCut.has(ev.sourceTool + '|' + ev.lotId) && seenCut.add(ev.sourceTool + '|' + ev.lotId))
+                        && (ev.sourceTool === 'CropProjection' ? !!rooms[ev.roomId] : !!data.lots?.[ev.lotId]))
+                    .sort((a, b) => a.date.localeCompare(b.date))
+                    .filter(ev => !seenCut.has(ev.sourceTool + '|' + ev.lotId) && seenCut.add(ev.sourceTool + '|' + ev.lotId))
                     .map(ev => ({ ev, lotId: ev.lotId, projected: ev.sourceTool === 'CropProjection', date: ev.date,
                         room: ev.sourceTool === 'CropProjection' ? (rooms[ev.roomId]?.name || ev.roomId) : (data.lots[ev.lotId]?.destRoom || '') }));
                 const M = mothersModel(crops, cuts, { asOf: this.launchWeek, today });
