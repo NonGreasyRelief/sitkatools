@@ -16206,18 +16206,21 @@
             // Every launch window for the next 12 months (user request 2026-10-30): one a week, 52 from the first whose Friday
             // hasn't passed. A window is taken by the crops (real or projected) flipping that week, open when none does; its
             // dates are the default recipe's: clones cut LEAD days before the Friday flip, harvest BLOOM days after it. A taken
-            // window's clones are cut on its crops' own Cutting Clones days (`c.cut`, user request 2026-12-09), so its 🏛️
-            // clone-cut holiday is looked for on those.
+            // window's are its crops' own (user requests 2026-12-09): each one's Cutting Clones day (`c.cut`), flip and harvest
+            // (every day of a multi-day one), so its 🏛️ holidays are looked for on those.
+            const daysOf = (a, b) => { const out = []; for (let d = a; d <= b && out.length < 31; d = launchAdd(d, 1)) out.push(d); return out; };
             const first = launchFriday(T) < day ? T + 1 : T, windows = [];
             for (let w = first; w < first + LAUNCH_LIST_WEEKS; w++) {
                 const flip = launchFriday(w), cut = launchAdd(flip, -LAUNCH.LEAD), harvest = launchAdd(flip, LAUNCH.BLOOM);
                 const by = live.filter(c => launchWeekOf(c.flip) === w).sort((a, b) => a.flip.localeCompare(b.flip) || a.lotId.localeCompare(b.lotId));
                 const cutDays = by.length ? [...new Set(by.map(c => c.cut).filter(Boolean))] : [cut];
+                const flipDays = by.length ? [...new Set(by.map(c => c.flip))] : [flip];
+                const harvestDays = by.length ? [...new Set(by.flatMap(c => daysOf(c.harvestStart, c.harvestEnd)))] : [harvest];
                 windows.push({ week: w, k: ((w - A) % S + S) % S, flip, cut, harvest, cutPassed: cut < today, by, taken: by.length > 0,
                     projected: by.length > 0 && by.every(c => c.projected), freeRooms: by.length ? [] : freeRooms(flip),
                     // Open: the crops already harvesting the week this one would (a flip here would be a ⚠️ harvest overlap)
                     sharedHarvest: by.length ? [] : live.filter(c => launchWeekOf(c.harvestStart) === launchWeekOf(harvest)),
-                    holidays: [...cutDays.map(d => ['Clone cut', d]), ['Flip', flip], ['Harvest', harvest]]
+                    holidays: [...cutDays.map(d => ['Clone cut', d]), ...flipDays.map(d => ['Flip', d]), ...harvestDays.map(d => ['Harvest', d])]
                         .map(([what, date]) => ({ what, date, holiday: Holidays.forDate(date) })).filter(h => h.holiday) });
             }
             return { T, A, END, weeks: END - A, from, to, day, rows, windows, overlaps, overlapping, clashes, inBloom, taken, open: S - taken };
@@ -18233,12 +18236,17 @@
 
                 // 🚀 Every launch window for the next 12 months (user request 2026-10-30), a row a week under its month: who
                 // takes it (a lot, or a projected lot 🔮) or 🚀 open with the flower rooms free, and what to watch for
-                const holder = (c, w) => {
-                    const more = [c.projected ? 'projected' : '', c.flip !== w.flip ? `flips ${fmtY(c.flip)}` : '',
-                        c.harvestStart !== w.harvest ? `harvest ${fmtY(c.harvestStart)}${c.estimated ? ' (est.)' : ''}` : ''].filter(Boolean);
+                // (its own flip and harvest have their columns, user request 2026-12-09)
+                const holder = c => {
                     const mark = c.projected ? '🔮' : lotPhaseEmoji(c.lotId);
-                    return `${mark ? mark + ' ' : ''}${escapeHtml(cropName(c))} · ${escapeHtml(roomName(c.roomId))}${more.length ? ` <span class="muted">· ${escapeHtml(more.join(' · '))}</span>` : ''}`;
+                    return `${mark ? mark + ' ' : ''}${escapeHtml(cropName(c))} · ${escapeHtml(roomName(c.roomId))}${c.projected ? ' <span class="muted">· projected</span>' : ''}`;
                 };
+                // A taken window's dates are its crops' own (user requests 2026-12-09), a line each as in Window, dimmed once
+                // passed: the ✂️ Cutting Clones day ("—" with none), the flip, the harvest (its range when it's more than a day;
+                // "est." with no harvest task). An open window's are the default recipe's, from its Friday.
+                const dayRange = (a, b) => b && b > a ? `${fmtY(a)} – ${fmt(b)}` : fmtY(a);
+                const line = (text, passed, title = '') => `<span${passed ? ' class="muted"' : ''}${title ? ` title="${escapeHtml(title)}"` : ''}>${escapeHtml(text)}</span>`;
+                const perCrop = (w, f) => w.by.map(f).join('<br>');
                 const monthOf = s => parseLocalDate(s).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
                 let tableRows = '', month = '';
                 for (const w of M.windows) {
@@ -18257,16 +18265,15 @@
                     for (const h of w.holidays) notes.push(`🏛️ ${escapeHtml(h.what)} on ${escapeHtml(h.holiday.name)}`);
                     const free = w.taken ? '<span class="muted">—</span>'
                         : w.freeRooms.length ? w.freeRooms.map(rm => escapeHtml(rm.name)).join(', ') : '<span class="muted">none free</span>';
-                    const status = w.taken ? w.by.map(c => holder(c, w)).join('<br>') : '<span class="launch-chip">🚀 open</span>';
-                    // Cut clones: a taken window's crops' own ✂️ Cutting Clones days (user request 2026-12-09), a line each as in
-                    // Window, dimmed once passed; an open window's the default recipe's
-                    const cuts = w.taken
-                        ? w.by.map(c => c.cut ? `<span${c.cut < today ? ' class="muted"' : ''}>${escapeHtml(fmtY(c.cut))}</span>`
-                            : '<span class="muted" title="No ✂️ Cutting Clones on its schedule">—</span>').join('<br>')
+                    const status = w.taken ? w.by.map(holder).join('<br>') : '<span class="launch-chip">🚀 open</span>';
+                    const flips = w.taken ? perCrop(w, c => line(fmtY(c.flip), c.flip < today)) : `<b>${escapeHtml(fmtY(w.flip))}</b>`;
+                    const cuts = w.taken ? perCrop(w, c => c.cut ? line(fmtY(c.cut), c.cut < today) : line('—', true, 'No ✂️ Cutting Clones on its schedule'))
                         : escapeHtml(fmtY(w.cut));
+                    const harvests = w.taken ? perCrop(w, c => line(dayRange(c.harvestStart, c.harvestEnd) + (c.estimated ? ' (est.)' : ''), c.harvestEnd < today,
+                        c.estimated ? `No harvest task: ${LAUNCH.BLOOM} days after its flip` : '')) : escapeHtml(fmtY(w.harvest));
                     tableRows += `<tr class="launch-window ${w.taken ? (w.projected ? 'taken projected' : 'taken') : 'open'}" data-row="${w.k + 1}" data-flip="${w.flip}">
-                        <td>Wk ${w.k + 1}</td><td class="date">${w.taken ? escapeHtml(fmtY(w.flip)) : `<b>${escapeHtml(fmtY(w.flip))}</b>`}</td>
-                        <td class="date${!w.taken && w.cutPassed ? ' muted' : ''}">${cuts}</td><td class="date">${escapeHtml(fmtY(w.harvest))}</td>
+                        <td>Wk ${w.k + 1}</td><td class="date">${flips}</td>
+                        <td class="date${!w.taken && w.cutPassed ? ' muted' : ''}">${cuts}</td><td class="date">${harvests}</td>
                         <td class="who">${status}</td><td class="free">${free}</td><td class="notes">${notes.join('<br>') || '<span class="muted">—</span>'}</td></tr>`;
                 }
                 const nLots = M.windows.filter(w => w.taken && !w.projected).length, nProj = M.windows.filter(w => w.projected).length;
@@ -18277,7 +18284,7 @@
                     <div class="launch-table-wrap"><table class="launch-table">
                         <thead><tr><th>Wk</th><th>Flip</th><th>Cut clones*</th><th>Harvest</th><th>Window</th><th>Flower rooms free</th><th>Notes</th></tr></thead>
                         <tbody>${tableRows}</tbody></table></div>
-                    <p class="launch-foot">* A taken window: its lot's own ✂️ Cutting Clones day, as set in CropLabourWizard (— when its schedule has none). An open window: Day 1 with CropLabourWizard's default recipe (Sitka Standard, 20-day veg), clones cut ${LAUNCH.LEAD} days before the flip. Harvest ${LAUNCH.BLOOM} days after the flip. Wk: the window's row in the chart above. A window is taken when a lot, or a projected lot (🔮), flips that week, and open while nothing is booked to flip in it. A room is free when its last crop has harvested by the Friday before and nothing else is booked in it until after this harvest.</p>
+                    <p class="launch-foot">* Flip, cut clones and harvest: on a taken window, its lot's own days as scheduled in CropLabourWizard (— when it has no ✂️ Cutting Clones; est.: no harvest task, ${LAUNCH.BLOOM} days after its flip). On an open window, CropLabourWizard's default recipe (Sitka Standard, 20-day veg): the Friday flip, clones cut ${LAUNCH.LEAD} days before it (Day 1), harvest ${LAUNCH.BLOOM} days after it. Wk: the window's row in the chart above. A window is taken when a lot, or a projected lot (🔮), flips that week, and open while nothing is booked to flip in it. A room is free when its last crop has harvested by the Friday before and nothing else is booked in it until after this harvest.</p>
                 </section>`;
 
                 // ⚠️ What to check: harvest overlaps, rooms booked twice, projections out of date, lots with no flip
