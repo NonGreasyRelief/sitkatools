@@ -134,6 +134,23 @@ export async function run(b, BASE) {
     check('…today his 45m were all on Water plants: nothing shared', !blairT2, JSON.stringify(blairT2));
     const drewY = rows.find(r => r.person === 'Drew' && r.date === Y);
     check('Drew\'s day ends at the time the floor manager set (7:00 → 5:15 = 10h 15m, less what he logged)', drewY && Math.abs(drewY.hours - (10.25 - drewLoggedY)) < 0.01, JSON.stringify({ drewY, drewLoggedY }));
+    // ---- Signed in at two buildings at once (each device saves its own file): the time counts once ----
+    const two = await b.run(ew, `
+        const Y = ${JSON.stringify(Y)}, b2 = DB.data._DailyWizard.buildings.B2;
+        ((b2.attendance = b2.attendance || {})[Y] = b2.attendance[Y] || {}).at_blairb2b2b2 = { employee: 'Blair', in: new Date(Y + 'T12:00:00').toISOString(), out: new Date(Y + 'T18:00:00').toISOString(), badge: '1002', by: 'B2' };
+        const rows = rptOnSiteLabour().filter(r => r.person === 'Blair' && r.date === Y);
+        const st = onSiteStays().filter(x => x.person === 'Blair' && x.day === Y).map(x => ({ bid: x.bid, hours: x.hours, overlap: x.overlap }));
+        return { total: rows.reduce((n, r) => n + r.hours, 0), b2: rows.filter(r => r.buildingId === 'B2').reduce((n, r) => n + r.hours, 0), st };`);
+    check('Blair in Building 1 (8:00–4:30) and Building 2 (12:00–6:00) the same day counts 8:00–6:00 once: 10 h less what he logged', Math.abs(two.total - (10 - blairLoggedY)) < 0.01 && two.st.find(x => x.bid === 'B2')?.hours === 1.5 && two.st.find(x => x.bid === 'B2')?.overlap, JSON.stringify(two));
+    // ---- A closed-out lot's task hours (gone to its archive, kept in its crop summary) still count as logged ----
+    const closedLog = await b.run(ew, `
+        const Y = ${JSON.stringify(Y)}, before = rptOnSiteLabour().filter(r => r.person === 'Blair' && r.date === Y).reduce((n, r) => n + r.hours, 0);
+        DB.data._EmployeeWizard.crops = DB.data._EmployeeWizard.crops || {};
+        DB.data._EmployeeWizard.crops.LGONE = { labour: { byBuilding: { B1: { [Y]: { people: { Blair: 2 } } } } } };
+        const after = rptOnSiteLabour().filter(r => r.person === 'Blair' && r.date === Y).reduce((n, r) => n + r.hours, 0);
+        delete DB.data._EmployeeWizard.crops.LGONE; delete DB.data._DailyWizard.buildings.B2.attendance;
+        return { before, after };`);
+    check('a closed-out lot\'s 2 h on Blair\'s day (kept with its crop summary) come off his shared building time', Math.abs(closedLog.before - closedLog.after - 2) < 0.01, JSON.stringify(closedLog));
     await b.run(ew, `for (const a of Object.values(DB.data._DailyWizard.buildings.B1.attendance[${JSON.stringify(T)}])) if (a.employee === 'Crew A') { a.in = new Date(Date.now() - 2 * 3600000).toISOString(); a.out = new Date(Date.now() - 3600000).toISOString(); }`);
     const crew = await b.run(ew, `return rptOnSiteLabour().find(r => r.person === 'Crew A' && r.date === ${JSON.stringify(T)}) || null;`);
     check('a crew counts person-hours: 3 of them in for an hour = 3 h', crew && Math.abs(crew.hours - 3) < 0.01, JSON.stringify(crew));

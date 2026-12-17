@@ -29709,6 +29709,7 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
             // 🏢 Not on a task: in the building → sign out of it? Not in → signed in to it (a scan at the door)
             const inNow = onSiteWhere(r.name);
             if (inNow) { openScanDialog({ mode: 'bout', bid: inNow.bid, aid: inNow.aid, auto: true }); return; }
+            if (leaveAfterMidnight(r.name)) return;
             const bid = scanBuilding();
             if (bid && timersShown(bid)) {
                 if (r.crew) { openScanDialog({ mode: 'bstart', bid, item: BUILDING_ITEM }); beginSignIn(scanState, r); return; }
@@ -29849,6 +29850,26 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
             const head = r.minutes ? T('🏢 {who} signed out of {building} — in for {time}', { who: attendanceWho(x.a), building: buildingName(bid), time: fmtHoursShort(r.minutes / 60) })
                 : T('🏢 {who} signed out of {building} — under a minute, not kept', { who: attendanceWho(x.a), building: buildingName(bid) });
             showToast([head, ...r.tasks].join(' · '));
+        }
+        // 🌙 Still working past midnight: in the first hours of a new day (before LATE_OUT_H), a scan of someone whose stay of
+        // yesterday was signed out at midnight by itself (not checked yet, nothing today) signs them out of it now, instead
+        // of signing them in again: the stay runs to now, its 🌙 flag goes. Returns true when it did.
+        const LATE_OUT_H = 4;
+        function leaveAfterMidnight(name) {
+            const now = new Date(), today = todayStr();
+            if (now.getHours() >= LATE_OUT_H) return false;
+            const y = dateToStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+            for (const bid of Object.keys(DB.dailyBuildings || {})) {
+                if (!canEditBuilding(bid) || attendanceList(bid).some(x => x.day === today && x.a.employee === name)) continue;
+                const x = attendanceList(bid).filter(z => z.day === y && z.a.employee === name && midnightUnchecked(z.a) && z.a.out === dayEnd(y).toISOString()).pop();
+                if (!x) continue;
+                delete x.a.out; delete x.a.auto;
+                const r = leaveBuilding(bid, y, x.aid, now);
+                signInChanged();
+                showToast([T('🏢 {who} signed out of {building} — in for {time}', { who: attendanceWho(x.a), building: buildingName(bid), time: fmtHoursShort((r?.minutes || 0) / 60) }), ...(r?.tasks || [])].join(' · '));
+                return true;
+            }
+            return false;
         }
         // ＋ Start task: someone who isn't in yet is signed in to the building too, from now (returns a note, or '')
         function ensureOnSite(bid, person, crewSize) {
@@ -41538,12 +41559,23 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
                         if (!Number.isFinite(outMs) || outMs <= inMs) continue;
                         const size = Number.isInteger(a.crewSize) && a.crewSize > 0 ? a.crewSize : 1;
                         out.push({ bid, day, aid, a, person: a.employee, inMs, outMs, open: open && day === today,
-                            midnight: a.auto === 'midnight' || (open && day < today), checked: a.checked || null,
-                            hours: Math.round((outMs - inMs) / 60000) * size / 60 });
+                            midnight: a.auto === 'midnight' || (open && day < today), checked: a.checked || null, size,
+                            fullHours: Math.round((outMs - inMs) / 60000) * size / 60 });
                     }
                 }
             }
-            return out.sort((x, y) => x.inMs - y.inMs);
+            out.sort((x, y) => x.inMs - y.inMs || x.bid.localeCompare(y.bid));
+            // Signed in twice at once (two buildings' devices, each saving its own file): the time counts once. Each stay
+            // keeps only the part no earlier stay of theirs that day already covers (user request 2026-12-17)
+            const covered = new Map();
+            for (const st of out) {
+                const k = st.day + '|' + st.person, upTo = covered.get(k) || 0;
+                const from = Math.max(st.inMs, upTo);
+                st.hours = st.outMs > from ? Math.round((st.outMs - from) / 60000) * st.size / 60 : 0;
+                st.overlap = st.hours < st.fullHours - 1e-9;
+                covered.set(k, Math.max(upTo, st.outMs));
+            }
+            return out;
         }
         // Hours logged on any work, by day and person (live entries; a crew's are person-hours)
         function loggedByPersonDay() {
@@ -41551,6 +41583,14 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
             for (const ev of DB.data.calendarEvents || []) for (const [d, list] of Object.entries(ev?.labour_map || {})) for (const e of Array.isArray(list) ? list : []) if (e?.temp == null) add(d, e?.employee, Number(e?.hours) || 0);
             for (const b of Object.values(DB.data._DailyWizard?.buildings || {})) for (const [d, byCode] of Object.entries(b?.labour || {})) {
                 for (const list of Object.values(byCode || {})) for (const e of Array.isArray(list) ? list : []) if (e?.temp == null && !e?.removedAt) add(d, e?.employee, Number(e?.hours) || 0);
+            }
+            // A closed-out lot's task hours left with its events for the archive: its crop summary keeps them by building,
+            // day and person (labour.byBuilding), so they still count as logged and its time isn't shared again. (Its room
+            // chores' share is in there too, though those hours are still in the DB: a day can come out a little short,
+            // never counted twice.)
+            for (const [lotId, sm] of Object.entries(DB.data._EmployeeWizard?.crops || {})) {
+                if (DB.data.lots?.[lotId]) continue;
+                for (const byD of Object.values(sm?.labour?.byBuilding || {})) for (const [d, m] of Object.entries(byD || {})) for (const [who, h] of Object.entries(m?.people || {})) add(d, who, Number(h) || 0);
             }
             return out;
         }
@@ -45824,6 +45864,7 @@ document.getElementById('bpPrint').addEventListener('click', () => window.print(
                 if (st.open) flags.push('<span>on now</span>');
                 if (st.midnight && !st.checked) flags.push(`<span class="forgot">🌙 signed out at midnight — a floor manager checks it in DailyWizard on ${escapeHtml(bName)}'s device</span>`);
                 if (st.checked) flags.push(`<span>🌙 checked by ${escapeHtml(st.checked.name || '?')}${st.checked.was ? ` — left at ${escapeHtml(t(st.outMs))}, not midnight` : ' — midnight is right'}</span>`);
+                if (st.overlap) flags.push(`<span class="forgot">⚠️ signed in at another building at the same time — ${escapeHtml(logFmt(st.fullHours - st.hours))} counted once there</span>`);
                 const day = onSiteDayOf(st);
                 if (day && day.logged > day.onSite + 1e-9) flags.push(`<span class="forgot">⚠️ ${escapeHtml(logFmt(day.logged))} on tasks that day — more than their ${escapeHtml(logFmt(day.onSite))} in the building</span>`);
                 return `<tr><td style="white-space:nowrap">${escapeHtml(logDayTitle(st.day))}</td><td><strong>${escapeHtml(who)}</strong></td><td>${escapeHtml(bName)}</td>` +
