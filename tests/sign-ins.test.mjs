@@ -97,9 +97,13 @@ export async function run(b, BASE) {
     await b.run(dw, `document.getElementById('scanCancel').click();`);
     check('…Stay signed in leaves him on it', (await signIns()).filter(s => s.employee === 'Drew').length === 1);
 
-    // ---- A badge that isn't signed in to anything ----
+    // ---- A badge that isn't signed in to a task: 🏢 the building (user request 2026-12-17) ----
+    // Blair's ＋ Start task signed him in to the building too; on no task now, his scan asks to sign him out of it
     await scanBadge(b, dw, badgeOf('Blair'));
-    check('a scan of someone not signed in says to tap ＋ Start task', /Blair isn’t signed in/.test(await toast()) && !(await dlg()).open, await toast());
+    d = await dlg();
+    check('a scan of someone in the building but on no task asks to sign them out of the building, counting down', d.open && /Sign Blair out of Building/.test(d.msg) && /Signing out in/.test(d.sub), JSON.stringify(d));
+    await b.run(dw, `document.getElementById('scanCancel').click();`);
+    check('…Stay signed in keeps him in the building', await b.run(dw, `return onSiteNow('B1').some(x => x.a.employee === 'Blair');`));
 
     // ---- 👥 A temp crew: how many, filled in the next time ----
     await startOn('Scout rooms');
@@ -140,7 +144,10 @@ export async function run(b, BASE) {
     c = await chips('Water plants');
     check('a sign-in from yesterday shows as forgotten', c.some(x => x.who === 'Drew' && x.forgot && /forgot to sign out/.test(x.time)), JSON.stringify(c));
     await scanBadge(b, dw, badgeOf('Drew'));
-    check('…his own badge can\'t close it: a floor manager sets the closing time', /floor manager sets the closing time/.test(await toast()) && !(await dlg()).open && (await signIns()).some(s => s.employee === 'Drew'), await toast());
+    // 🏢 He's still in the building (on no live task): his scan asks to sign him out of it, and names the forgotten one
+    d = await dlg();
+    check('…his own badge can\'t close it: a floor manager sets the closing time', d.open && /Sign Drew out of Building/.test(d.msg) && /floor manager sets the closing time/.test(d.sub) && (await signIns()).some(s => s.employee === 'Drew'), JSON.stringify(d));
+    await b.run(dw, `document.getElementById('scanCancel').click();`);
     await startOn('Scout rooms');
     await scanBadge(b, dw, badgeOf('Drew'));
     si = await signIns();

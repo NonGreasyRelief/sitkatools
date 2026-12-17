@@ -137,6 +137,7 @@ Format: `date · decision`. "undated" means the doc recorded no date.
 
 ## DailyWizard
 
+- 2026-12-17 · 🏢 building sign-ins: a badge scanned on the list (or ＋ Sign in to the building) signs a person in to the building, their name and time in shown at the top of the list until they sign out; ＋ Start task signs them in too, and leaving the building signs them out of their task; still in at midnight, they're signed out at midnight (overtime kept) and flagged until a floor manager checks the time (midnight, or when they really left); a scan of someone on no task now signs them in or out of the building (it said to tap ＋ Start task)
 - 2026-10-28 · 🪪 badge sign-ins replace the four ⏲ timers (user's call, over "never replace a workflow"): ＋ Start task and a badge scan sign a person in, their name and time show on the row, and a scan anywhere signs them out (by itself after 5 s), logging the hours to the minute with the badge as signature; under a minute logs nothing; ⏱ Log by hand stays; timers already in use stay until cleared
 - 2026-10-28 · one task at a time: signing in to another task signs a person out of the one they were on (they can sign back in later)
 - 2026-10-28 · a sign-in from an earlier day, or 16 hours old, is forgotten: its own badge can't close it, a floor manager sets its closing time in the Labour & Cost Wizard (from the office too)
@@ -168,6 +169,7 @@ Format: `date · decision`. "undated" means the doc recorded no date.
 
 ## Labour & Cost Wizard
 
+- 2026-12-17 · time in the building not logged on any task is shared labour, like a whole-building chore, per person and day (time in − hours logged, never below 0), from actual sign-ins and sign-outs, never from the roster's work days (they stay for roster capacity only); the 📜 Labour Log lists the stays and flags midnight sign-outs
 - 2026-10-28 · 🪪 badges: a Code 128 (set C) barcode of 16 digits (a 4-digit number and 12 secret digits), kept only as a salted hash like PINs; a badge prints only when it's made (reprinting = a new badge, the old one stops working); CR80 cards, portrait, 54 × 86 mm, 9 to a letter page
 - 2026-10-28 · 👥 temp crews: a roster entry with one badge for the whole crew, its wage the rate per person; no work week, time off, floor manager or shifts
 - 2026-10-28 · the Labour Log's ⏰ Still signed in card sets closing times on forgotten sign-ins (a floor manager's PIN and initials, or badge); the log itself stays read-only

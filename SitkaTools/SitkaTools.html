@@ -5475,13 +5475,28 @@
         .timer-btn.timer-clear.unused { visibility: hidden; }
         /* ---- 🪪 Sign-ins: ＋ Start task, then a chip for everyone signed in (they took the four timers' place) ---- */
         .signin-grid { display: flex; flex-wrap: wrap; gap: 8px; }
-        .signin-start { min-height: 48px; padding: 6px 16px; border-radius: var(--radius); border: 1px dashed var(--accent); background: var(--bg-primary); color: var(--accent); font-family: inherit; font-size: 0.95rem; font-weight: 700; cursor: pointer; }
-        .signin-start:hover { background: rgba(83, 216, 168, 0.12); }
+        .signin-start, .onsite-start { min-height: 48px; padding: 6px 16px; border-radius: var(--radius); border: 1px dashed var(--accent); background: var(--bg-primary); color: var(--accent); font-family: inherit; font-size: 0.95rem; font-weight: 700; cursor: pointer; }
+        .signin-start:hover, .onsite-start:hover { background: rgba(83, 216, 168, 0.12); }
         .signin-chip { min-height: 48px; max-width: 100%; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 1px; padding: 4px 12px; border-radius: var(--radius); border: 1px solid var(--accent); background: var(--bg-primary); color: var(--text-primary); font-family: inherit; text-align: left; cursor: pointer; }
         .signin-chip .sc-who { font-size: 0.85rem; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .signin-chip .sc-time { font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); }
         .signin-chip.forgot { border-color: var(--warning); }
         .signin-chip.forgot .sc-time { font-size: 0.8rem; color: var(--warning); }
+        /* ---- 🏢 In the building: who is in, at the top of the list (user request 2026-12-17) ---- */
+        .onsite-bar { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; padding: 10px 12px; background: var(--bg-secondary); border: 1px solid var(--accent); border-radius: var(--radius); }
+        .onsite-head { font-weight: 700; font-size: 1rem; }
+        .onsite-none { align-self: center; color: var(--text-secondary); font-size: 0.9rem; }
+        .onsite-left { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--text-secondary); }
+        .onsite-left-head { font-weight: 600; }
+        .onsite-past { padding: 3px 8px; border: 1px solid var(--border); border-radius: 10px; font-variant-numeric: tabular-nums; }
+        .onsite-past.midnight { border-color: var(--warning); color: var(--warning); }
+        .onsite-check { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+        .onsite-check-head { flex-basis: 100%; font-size: 0.85rem; font-weight: 600; color: var(--warning); }
+        .onsite-check-btn { min-height: 44px; padding: 4px 12px; border-radius: var(--radius); border: 1px solid var(--warning); background: var(--bg-primary); color: var(--text-primary); font-family: inherit; font-size: 0.85rem; cursor: pointer; }
+        .midnight-card { max-width: 440px; }
+        .midnight-card .md-actions { flex-wrap: wrap; }
+        .midnight-card input[type="time"] { color-scheme: dark; background: var(--input-bg); color: var(--text-primary); border: 1px solid var(--border); border-radius: var(--radius); }
+        .scan-card .timer-dialog-actions { flex-wrap: wrap; justify-content: center; }
         .timer-slot.legacy { padding: 2px 4px 2px 10px; }
         .timer-slot.legacy .timer-time { font-size: 1rem; }
         .timer-slot.legacy .timer-head { color: var(--text-secondary); }
@@ -6857,6 +6872,8 @@
         .log-open .btn { padding: 6px 12px; font-size: 0.8rem; white-space: nowrap; }
         .log-open .forgot { color: var(--warning); font-weight: 600; }
         .log-open .pending { color: var(--accent); }
+        .log-onsite { border-color: rgba(83, 216, 168, 0.55); }
+        .log-onsite h4 { color: var(--accent); }
         .closing-card { max-width: 480px; }
         .closing-card .applies-label input { padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--input-bg); color: var(--text-primary); font-size: 1rem; }
         .closing-hours { font-weight: 700; color: var(--accent); margin: 4px 0 12px; min-height: 1.3em; }
@@ -9020,6 +9037,7 @@
             <div class="scan-err" id="scanErr" role="alert"></div>
             <div class="timer-dialog-actions">
                 <button type="button" class="btn btn-secondary" id="scanCancel"></button>
+                <button type="button" class="btn btn-secondary" id="scanLeave" hidden></button>
                 <button type="button" class="btn btn-primary" id="scanOk" hidden></button>
             </div>
         </div>
@@ -27131,6 +27149,7 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
             return true;
         }
         function rollToToday() {
+            if (DB.data && closeMidnights()) { notifySitkaTools(); renderAll(); }   // 🌙 past midnight: who forgot is signed out
             const today = todayStr();
             if (!autoDate || today === autoDate || $('dateInput').value !== autoDate) return;
             autoDate = today;
@@ -27267,6 +27286,7 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
             DB.data = e.data.payload;
             DB.ensureStructure();
             DeviceView.take(e.data);
+            if (closeMidnights()) notifySitkaTools();   // 🌙 still in from an earlier day: signed out at its midnight, flagged
             // As it opens, and on every update from SitkaTools: redrawn without disturbing what's open
             renderAll();
             syncOpenDetail();             // an open detail view stays consistent
@@ -29450,6 +29470,7 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
                 const r = closeSignIn(p.bid, p.sid);
                 if (r) parts.push(r.minutes ? T('{task} {time} logged', { task: p.s.title || '', time: signInTime(r) }) : T('{task}: under a minute, nothing logged', { task: p.s.title || '' }));
             }
+            const onSite = ensureOnSite(bid, person, crewSize);   // 🏢 not in the building yet: in now, too
             const buildings = DB.ensureStructure()._DailyWizard.buildings;
             const b = buildings[bid] || (buildings[bid] = { tasks: [] });
             (b.signIns || (b.signIns = {}))[newSignInId()] = {
@@ -29459,6 +29480,7 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
             signInChanged();
             const who = crewSize ? crewWho(person.name, crewSize) : person.name;
             const msg = [parts.length ? T('{who}: {what} — now on {task}', { who, what: parts.join(' · '), task: title }) : T('{who} signed in to {task}', { who, task: title })];
+            if (onSite) msg.push(onSite);
             for (const e of signInsElsewhere(person.name)) msg.push(T('still shown as signed in at {building} ({task}): that one needs a closing time', { building: DB.buildings[e.bid]?.name || e.bid, task: e.s.title || '' }));
             showToast(msg.join(' · '));
         }
@@ -29492,11 +29514,16 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
             scanUnhook = BadgeScan.push(code => scannedInDialog(code));
             $('scanErr').textContent = '';
             $('scanDialog').hidden = false;
-            if (state.mode === 'out' && state.auto) {
+            if ((state.mode === 'out' || state.mode === 'bout') && state.auto) {
                 scanLeft = SCAN_AUTO_S;
                 scanTimer = setInterval(() => {
-                    if (!scanState || scanState.mode !== 'out') return;
-                    if (--scanLeft <= 0) { const st = scanState; closeScanDialog(); signOut(st.bid, st.sid); return; }
+                    if (!scanState || (scanState.mode !== 'out' && scanState.mode !== 'bout')) return;
+                    if (--scanLeft <= 0) {
+                        const st = scanState;
+                        closeScanDialog();
+                        if (st.mode === 'bout') signOutOfBuilding(st.bid, st.aid); else signOut(st.bid, st.sid);
+                        return;
+                    }
                     renderScanDialog();
                 }, 1000);
             }
@@ -29507,18 +29534,42 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
             if (scanUnhook) { scanUnhook(); scanUnhook = null; }
             scanState = null;
             $('scanDialog').hidden = true;
+            $('scanLeave').hidden = true;
         }
         function renderScanDialog() {
             const st = scanState;
             if (!st) return;
             const s = st.sid ? signInsOf(st.bid)[st.sid] : null;
             if ((st.mode === 'out' || st.mode === 'chip') && !s) { closeScanDialog(); return; }   // closed meanwhile (a live update)
-            const task = s?.title || st.title || '';
+            const onBuilding = st.item === BUILDING_ITEM || st.mode === 'bout' || st.mode === 'bchip';
+            const att = st.aid ? onSiteNow(st.bid).find(x => x.aid === st.aid)?.a : null;
+            if ((st.mode === 'bout' || st.mode === 'bchip') && !att) { closeScanDialog(); return; }   // signed out meanwhile
+            const task = onBuilding ? T('🏢 {building}', { building: buildingName(st.bid) }) : s?.title || st.title || '';
             $('scanTitle').textContent = task;
+            // ⏹ on a task, while they're in this building: 🏢 Sign out of the building too (ends the task as well)
+            const leave = st.mode === 'out' && s ? onSiteOf(st.bid, s.employee) : null;
+            $('scanLeave').hidden = !leave;
+            $('scanLeave').textContent = T('🏢 Sign out of the building');
             let big = '🪪', msg = '', sub = '', ok = '', cancel = T('Cancel');
             $('scanCrew').hidden = st.mode !== 'crew';
             $('scanNote').hidden = st.mode !== 'note';
-            if (st.mode === 'start') {
+            if (st.mode === 'bstart') {
+                big = '🏢';
+                msg = T('Scan your badge to sign in to {building}', { building: buildingName(st.bid) });
+                sub = T('A temp crew’s badge asks how many are on it.');
+            } else if (st.mode === 'bout') {
+                big = '🏢';
+                msg = T('Sign {who} out of {building}?', { who: attendanceWho(att), building: buildingName(st.bid) });
+                const forgot = signInsOfPerson(att.employee).find(p => signInForgotten(p.s));
+                sub = T('In since {when} · {time}', { when: clockStamp(att.in), time: fmtClock(attendanceMs(att)) }) +
+                    (forgot ? '\n' + T('⏰ Still signed in to {task} since {when} — a floor manager sets the closing time in the Labour & Cost Wizard', { task: forgot.s.title || '', when: signInStamp(forgot.s.since) }) : '') +
+                    (st.auto ? '\n' + T('Signing out in {n} s…', { n: scanLeft }) : '');
+                ok = T('⏹ Sign out');
+                cancel = T('Stay signed in');
+            } else if (st.mode === 'bchip') {
+                msg = T('Scan {who}’s badge to sign out of {building}', { who: att.employee, building: buildingName(st.bid) });
+                sub = T('In since {when} · {time}', { when: clockStamp(att.in), time: fmtClock(attendanceMs(att)) });
+            } else if (st.mode === 'start') {
                 msg = T('Scan your badge to start this task');
                 sub = T('A temp crew’s badge asks how many are on it. No badge? Use ⏱ Log.');
             } else if (st.mode === 'crew') {
@@ -29562,7 +29613,15 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
             if (scanState !== st) return;
             if (r.error) { $('scanErr').textContent = r.error === 'replaced' ? T('That badge was replaced — use the new one') : T('Badge not recognized — try again, or use ⏱ Log'); return; }
             $('scanErr').textContent = '';
-            if (st.mode === 'start') { beginSignIn(st, r); return; }
+            if (st.mode === 'start' || st.mode === 'bstart') { beginSignIn(st, r); return; }
+            if (st.mode === 'bchip' || st.mode === 'bout') {
+                const att = onSiteNow(st.bid).find(x => x.aid === st.aid)?.a;
+                if (!att) return;
+                if (r.name !== att.employee) { $('scanErr').textContent = T('That’s {name}’s badge — {who} signs out with their own', { name: r.name, who: att.employee }); return; }
+                closeScanDialog();
+                signOutOfBuilding(st.bid, st.aid);
+                return;
+            }
             const s = st.sid ? signInsOf(st.bid)[st.sid] : null;
             if ((st.mode === 'chip' || st.mode === 'out') && s) {
                 if (r.name !== s.employee) { $('scanErr').textContent = T('That’s {name}’s badge — {who} signs out with their own', { name: r.name, who: s.employee }); return; }
@@ -29573,6 +29632,20 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
         }
         // The badge on ＋ Start task: a crew says how many, 🧰 Misc says what for, then they're signed in
         function beginSignIn(st, person) {
+            if (st.item === BUILDING_ITEM) {
+                const inNow = onSiteOf(st.bid, person.name);
+                if (inNow) { openScanDialog({ mode: 'bout', bid: st.bid, aid: inNow.aid, auto: false }); return; }   // already in: sign out?
+                if (person.crew) {
+                    scanState = { ...st, mode: 'crew', person };
+                    $('scanCrewSize').value = String(lastCrewSize(person.name) || '');
+                    renderScanDialog();
+                    $('scanCrewSize').focus();
+                    return;
+                }
+                closeScanDialog();
+                signInToBuilding(st.bid, person, null);
+                return;
+            }
             const same = signInsOfPerson(person.name).find(p => p.bid === st.bid && p.s.item === st.item && !signInForgotten(p.s));
             if (same) { openScanDialog({ mode: 'out', bid: st.bid, sid: same.sid, auto: false }); return; }   // already on it: sign out?
             if (person.crew) {
@@ -29598,6 +29671,7 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
             if (st.mode === 'crew') {
                 const n = parseInt($('scanCrewSize').value, 10);
                 if (!(n >= 1 && n <= 99)) { $('scanErr').textContent = T('Enter how many are on the crew'); $('scanCrewSize').focus(); return; }
+                if (st.item === BUILDING_ITEM) { closeScanDialog(); signInToBuilding(st.bid, st.person, n); return; }
                 if (st.item === MISC_CODE) { askScanNote({ ...st, crewSize: n }); return; }
                 closeScanDialog();
                 startSignIn(st, st.person, n, '');
@@ -29609,7 +29683,17 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
             } else if (st.mode === 'out') {
                 closeScanDialog();
                 signOut(st.bid, st.sid);
+            } else if (st.mode === 'bout') {
+                closeScanDialog();
+                signOutOfBuilding(st.bid, st.aid);
             }
+        }
+        // 🏢 Sign out of the building, from the task sign-out dialog: the task is signed out too
+        function leaveFromScanDialog() {
+            const st = scanState, s = st?.sid ? signInsOf(st.bid)[st.sid] : null;
+            const inNow = s ? onSiteOf(st.bid, s.employee) : null;
+            closeScanDialog();
+            if (inNow) signOutOfBuilding(st.bid, inNow.aid);
         }
         function stepCrewSize(d) {
             const n = Math.min(99, Math.max(1, (parseInt($('scanCrewSize').value, 10) || 0) + d));
@@ -29622,11 +29706,296 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
             if (r.error) { showToast(r.error === 'replaced' ? T('That badge was replaced — use the new one') : T('Badge not recognized — try again')); return; }
             const mine = signInsOfPerson(r.name), live = mine.find(p => !signInForgotten(p.s));
             if (live) { openScanDialog({ mode: 'out', bid: live.bid, sid: live.sid, auto: true }); return; }
+            // 🏢 Not on a task: in the building → sign out of it? Not in → signed in to it (a scan at the door)
+            const inNow = onSiteWhere(r.name);
+            if (inNow) { openScanDialog({ mode: 'bout', bid: inNow.bid, aid: inNow.aid, auto: true }); return; }
+            const bid = scanBuilding();
+            if (bid && timersShown(bid)) {
+                if (r.crew) { openScanDialog({ mode: 'bstart', bid, item: BUILDING_ITEM }); beginSignIn(scanState, r); return; }
+                signInToBuilding(bid, r, null);
+                return;
+            }
             if (mine.length) {
                 showToast(T('{name} is still signed in to {task} since {when} — a floor manager sets the closing time in the Labour & Cost Wizard', { name: r.name, task: mine[0].s.title || '', when: signInStamp(mine[0].s.since) }));
                 return;
             }
-            showToast(T('{name} isn’t signed in to a task — tap ＋ Start task on the task first', { name: r.name }));
+            showToast(bid || DeviceView.building ? T('{name} isn’t signed in to a task — tap ＋ Start task on the task first', { name: r.name })
+                : T('Pick your building first, then scan again to sign in to it'));
+        }
+
+        // ---- 🏢 In the building (user request 2026-12-17) ----
+        // Who is in the building now, and for how long: a scan of their badge at the door signs them in, a scan on the way
+        // out signs them out. Shown at the top of the list, above 🧰 Miscellaneous labour and the chores, with the time each
+        // has been in. Kept by the day they signed in, in the building's own file:
+        //   _DailyWizard.buildings[<id>].attendance[<YYYY-MM-DD>][<at_…>] =
+        //     { employee, crewSize?, in, out?, badge, by, auto?: 'midnight', checked?: { name, badge? , at, by, was? } }
+        //  • Open (no `out`) while they're in. Only one at a time per person: signing in to another building (one this
+        //    device changes) signs them out of the first.
+        //  • ＋ Start task signs someone who isn't in yet in to the building too, and signing out of the building signs them
+        //    out of the task they're on there (its hours logged as usual).
+        //  • 🌙 Forgot to sign out: still in at midnight, they're signed out at midnight (`out` = the end of the day they
+        //    signed in, `auto: 'midnight'`), so a late night still counts but nothing runs on for days. The record is
+        //    flagged until a floor manager checks it (PIN or badge): "Midnight is right", or the time they really left
+        //    (`checked`, the midnight time kept as `was`). Readers treat an open record from an earlier day the same way,
+        //    until this device writes it (closeMidnights, as it opens and once a minute).
+        //  • The Labour & Cost Wizard counts the time in the building not logged on any task as shared labour, spread like
+        //    a whole-building chore's (docs/REPORTS.md → "In the building"). Nothing here is a task: no ✅, no ⏱ Log.
+        const BUILDING_ITEM = '@building';   // the scan dialog's item for a building sign-in (task codes never hold an @)
+        const attendanceOf = bid => DB.dailyBuildings[bid]?.attendance || {};
+        function newAttendanceId() {
+            const bytes = crypto.getRandomValues(new Uint8Array(10));
+            return 'at_' + Array.from(bytes, b => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
+        }
+        // The midnight that ends a day (local time)
+        const dayEnd = day => { const d = parseDate(day); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1); };
+        // The records of one building, every day: [{ day, aid, a }], oldest first
+        function attendanceList(bid) {
+            const out = [];
+            for (const [day, recs] of Object.entries(attendanceOf(bid))) {
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !recs || typeof recs !== 'object') continue;
+                for (const [aid, a] of Object.entries(recs)) if (a?.employee && Number.isFinite(Date.parse(a.in))) out.push({ day, aid, a });
+            }
+            return out.sort((x, y) => String(x.a.in).localeCompare(String(y.a.in)));
+        }
+        // Who is in now: today's records not signed out
+        const onSiteNow = bid => { const today = todayStr(); return attendanceList(bid).filter(x => x.day === today && !x.a.out); };
+        const onSiteOf = (bid, name) => onSiteNow(bid).find(x => x.a.employee === name) || null;
+        // Where a person is in, among the buildings this device changes
+        function onSiteWhere(name) {
+            for (const bid of Object.keys(DB.dailyBuildings || {})) if (canEditBuilding(bid)) { const x = onSiteOf(bid, name); if (x) return { bid, ...x }; }
+            return null;
+        }
+        const attendanceMs = (a, now = Date.now()) => Math.max(0, (a.out ? Date.parse(a.out) : now) - Date.parse(a.in));
+        const attendanceWho = a => a.crewSize ? crewWho(a.employee, a.crewSize) : a.employee;
+        const buildingName = bid => DB.buildings[bid]?.name || bid;
+        const midnightUnchecked = a => a.auto === 'midnight' && !a.checked;
+        // The building a badge scanned on the list signs in to: this device's own, else the one on screen when it may change it
+        function scanBuilding() {
+            if (DeviceView.building) return canEditBuilding(DeviceView.building) ? DeviceView.building : null;
+            const sel = $('buildingSelect').value;
+            return sel && sel !== 'ALL' && DB.buildings[sel] && canEditBuilding(sel) ? sel : null;
+        }
+
+        // 🌙 Everyone still in from an earlier day is signed out at that day's midnight, flagged. Returns how many.
+        function closeMidnights() {
+            const today = todayStr();
+            let n = 0;
+            for (const bid of Object.keys(DB.dailyBuildings || {})) {
+                if (!canEditBuilding(bid)) continue;
+                for (const { day, a } of attendanceList(bid)) {
+                    if (a.out || day >= today) continue;
+                    a.out = dayEnd(day).toISOString();
+                    a.auto = 'midnight';
+                    n++;
+                }
+            }
+            return n;
+        }
+
+        // Sign `person` ({ name, no }) in to the building. The caller notifies SitkaTools. Returns the record's id, or null.
+        function addAttendance(bid, person, crewSize, since = new Date()) {
+            const buildings = DB.ensureStructure()._DailyWizard.buildings;
+            const b = buildings[bid] || (buildings[bid] = { tasks: [] });
+            const day = dateToStr(since), aid = newAttendanceId();
+            const att = b.attendance || (b.attendance = {});
+            (att[day] || (att[day] = {}))[aid] = {
+                employee: person.name, ...(crewSize ? { crewSize } : {}),
+                in: since.toISOString(), badge: person.no || '', by: DeviceView.building || 'office'
+            };
+            return aid;
+        }
+        function signInToBuilding(bid, person, crewSize) {
+            if (!timersShown(bid) || newDayPending(selectedDateStr())) return;
+            if (onSiteOf(bid, person.name)) { showToast(T('{who} is already in {building}', { who: person.name, building: buildingName(bid) })); return; }
+            const msg = [];
+            const other = onSiteWhere(person.name);   // in at another building this device changes: out of that one first
+            if (other) {
+                const r = leaveBuilding(other.bid, other.day, other.aid);
+                if (r) msg.push(T('signed out of {building} — {time}', { building: buildingName(other.bid), time: fmtHoursShort(r.minutes / 60) }));
+            }
+            addAttendance(bid, person, crewSize);
+            signInChanged();
+            const who = crewSize ? crewWho(person.name, crewSize) : person.name;
+            msg.unshift(T('🏢 {who} signed in to {building} at {time}', { who, building: buildingName(bid), time: clockStamp(new Date().toISOString()) }));
+            showToast(msg.join(' · '));
+        }
+        // Sign a record out at `out`: their task sign-ins in this building close first (hours logged). A stay under a minute
+        // is dropped. Returns { minutes, tasks: [text] } or null. The caller notifies SitkaTools.
+        function leaveBuilding(bid, day, aid, out = new Date()) {
+            const b = DB.dailyBuildings[bid], a = b?.attendance?.[day]?.[aid];
+            if (!a || a.out) return null;
+            const tasks = [];
+            for (const [sid, s] of Object.entries(signInsOf(bid))) {
+                if (s?.employee !== a.employee || signInForgotten(s)) continue;
+                const r = closeSignIn(bid, sid, out);
+                if (r) tasks.push(r.minutes ? T('{task} {time} logged', { task: s.title || '', time: signInTime(r) }) : T('{task}: under a minute, nothing logged', { task: s.title || '' }));
+            }
+            const ms = out.getTime() - Date.parse(a.in);
+            if (!(ms >= 60000)) {
+                delete b.attendance[day][aid];
+                if (!Object.keys(b.attendance[day]).length) delete b.attendance[day];
+                if (!Object.keys(b.attendance).length) delete b.attendance;
+                return { minutes: 0, tasks };
+            }
+            a.out = out.toISOString();
+            return { minutes: Math.round(ms / 60000), tasks };
+        }
+        // Signing out by their own scan
+        function signOutOfBuilding(bid, aid) {
+            const x = onSiteNow(bid).find(y => y.aid === aid);
+            if (!x || !canEditBuilding(bid)) return;
+            const r = leaveBuilding(bid, x.day, aid);
+            signInChanged();
+            const head = r.minutes ? T('🏢 {who} signed out of {building} — in for {time}', { who: attendanceWho(x.a), building: buildingName(bid), time: fmtHoursShort(r.minutes / 60) })
+                : T('🏢 {who} signed out of {building} — under a minute, not kept', { who: attendanceWho(x.a), building: buildingName(bid) });
+            showToast([head, ...r.tasks].join(' · '));
+        }
+        // ＋ Start task: someone who isn't in yet is signed in to the building too, from now (returns a note, or '')
+        function ensureOnSite(bid, person, crewSize) {
+            if (onSiteOf(bid, person.name)) return '';
+            const other = onSiteWhere(person.name);
+            if (other) leaveBuilding(other.bid, other.day, other.aid);
+            addAttendance(bid, person, crewSize);
+            return T('signed in to {building} too', { building: buildingName(bid) });
+        }
+
+        // 🌙 A floor manager checks a midnight sign-out: midnight was right, or the time they really left
+        function openMidnightCheck(bid, day, aid) {
+            const a = attendanceOf(bid)[day]?.[aid];
+            if (!a || !canEditBuilding(bid)) return;
+            document.getElementById('midnightDialog')?.remove();
+            const wrap = document.createElement('div');
+            wrap.className = 'timer-dialog';
+            wrap.id = 'midnightDialog';
+            wrap.innerHTML = `<div class="timer-dialog-card midnight-card" role="dialog" aria-modal="true">
+                <div class="timer-dialog-title"></div>
+                <div class="scan-sub md-what"></div>
+                <label for="mdTime"></label>
+                <input type="time" id="mdTime" value="16:30">
+                <div class="scan-err md-err" role="alert"></div>
+                <div class="timer-dialog-actions md-actions">
+                    <button type="button" class="btn btn-secondary" data-act="cancel"></button>
+                    <button type="button" class="btn btn-secondary" data-act="midnight"></button>
+                    <button type="button" class="btn btn-primary" data-act="time"></button>
+                </div></div>`;
+            wrap.querySelector('.timer-dialog-title').textContent = T('🌙 {who} — signed out at midnight', { who: attendanceWho(a) });
+            wrap.querySelector('.md-what').textContent = T('{building} · {day}: signed in at {in} and not signed out, so they were signed out at midnight ({time}). When did they really leave? A floor manager checks it.',
+                { building: buildingName(bid), day: shortDate(day), in: clockStamp(a.in), time: fmtHoursShort(attendanceMs(a) / 3600000) });
+            wrap.querySelector('label').textContent = T('They left at');
+            wrap.querySelector('[data-act="cancel"]').textContent = T('Cancel');
+            wrap.querySelector('[data-act="midnight"]').textContent = T('✓ Midnight is right');
+            wrap.querySelector('[data-act="time"]').textContent = T('Save this time');
+            const err = wrap.querySelector('.md-err');
+            wrap.addEventListener('click', async (ev) => {
+                if (ev.target === wrap) { wrap.remove(); return; }
+                const act = ev.target.closest('[data-act]')?.dataset.act;
+                if (!act) return;
+                if (act === 'cancel') { wrap.remove(); return; }
+                let out = null;
+                if (act === 'time') {
+                    const v = wrap.querySelector('#mdTime').value;
+                    out = /^\d{2}:\d{2}/.test(v) ? new Date(`${day}T${v}`) : null;
+                    if (!out) { err.textContent = T('Pick the time they left'); return; }
+                    if (out.getTime() - Date.parse(a.in) < 60000) { err.textContent = T('That’s before they signed in'); return; }
+                    if (out > dayEnd(day)) { err.textContent = T('That’s after midnight'); return; }
+                }
+                wrap.remove();
+                const what = out ? T('{who} left {building} at {time} on {day}', { who: attendanceWho(a), building: buildingName(bid), time: clockStamp(out.toISOString()), day: shortDate(day) })
+                    : T('{who} was in {building} until midnight on {day}', { who: attendanceWho(a), building: buildingName(bid), day: shortDate(day) });
+                const ok = await FloorPin.ask(what);
+                if (!ok) return;
+                const rec = attendanceOf(bid)[day]?.[aid];   // the DB as it is now (a live update)
+                if (!rec || rec.checked) { showToast(T('That sign-out was checked meanwhile — nothing was changed')); renderAll(); return; }
+                rec.checked = { name: ok.name, ...(ok.badge ? { badge: ok.badge } : {}), at: new Date().toISOString(), by: DeviceView.building || 'office' };
+                if (out) { rec.checked.was = rec.out; rec.out = out.toISOString(); }
+                signInChanged();
+                showToast(T('🌙 Checked by {name}: {what}', { name: ok.name, what }));
+            });
+            wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') wrap.remove(); });
+            document.body.appendChild(wrap);
+            wrap.querySelector('#mdTime').focus();
+        }
+
+        // The 🏢 bar at the top of a building's list: who is in now (today), or who was in that day; ＋ Sign in; and the
+        // midnight sign-outs a floor manager still has to check
+        function makeOnSiteBar(bid, dateStr) {
+            const today = dateStr === todayStr(), now = Date.now();
+            const dayRecs = attendanceList(bid).filter(x => x.day === dateStr);
+            const open = today ? dayRecs.filter(x => !x.a.out) : [];
+            const left = dayRecs.filter(x => !open.includes(x));
+            const canSign = timersShown(bid);
+            const toCheck = canEditBuilding(bid) ? attendanceList(bid).filter(x => midnightUnchecked(x.a)).reverse() : [];
+            if (!canSign && !dayRecs.length && !toCheck.length) return null;
+            const bar = document.createElement('div');
+            bar.className = 'onsite-bar';
+            bar.dataset.building = bid;
+            const head = document.createElement('div');
+            head.className = 'onsite-head';
+            head.textContent = today ? T('🏢 In {building} now · {n}', { building: buildingName(bid), n: open.length })
+                : T('🏢 In {building} on {day}', { building: buildingName(bid), day: shortDate(dateStr) });
+            bar.appendChild(head);
+            const grid = document.createElement('div');
+            grid.className = 'signin-grid';
+            if (canSign) {
+                const start = document.createElement('button');
+                start.type = 'button';
+                start.className = 'onsite-start';
+                start.textContent = T('＋ Sign in to the building');
+                start.title = T('Scan your badge — or just scan it at any time on the list');
+                start.addEventListener('click', () => openScanDialog({ mode: 'bstart', bid, item: BUILDING_ITEM }));
+                grid.appendChild(start);
+            }
+            for (const { aid, a } of open) {
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = 'signin-chip running onsite-chip';
+                Object.assign(chip.dataset, { building: bid, day: dateStr, aid });
+                const who = document.createElement('span');
+                who.className = 'sc-who';
+                who.textContent = attendanceWho(a);
+                const time = document.createElement('span');
+                time.className = 'sc-time';
+                time.textContent = fmtClock(attendanceMs(a, now));
+                chip.append(who, time);
+                chip.title = T('In since {when} — tap, then scan the badge to sign out', { when: clockStamp(a.in) });
+                chip.addEventListener('click', () => { if (canEditBuilding(bid)) openScanDialog({ mode: 'bchip', bid, aid }); });
+                grid.appendChild(chip);
+            }
+            if (!today && !dayRecs.length) grid.appendChild(Object.assign(document.createElement('span'), { className: 'onsite-none', textContent: T('Nobody signed in that day') }));
+            if (today && !open.length) grid.appendChild(Object.assign(document.createElement('span'), { className: 'onsite-none', textContent: T('Nobody is signed in') }));
+            bar.appendChild(grid);
+            // Who has signed out (today), or everyone (another day): in → out, and the time in
+            if (left.length) {
+                const done = document.createElement('div');
+                done.className = 'onsite-left';
+                if (today) done.appendChild(Object.assign(document.createElement('span'), { className: 'onsite-left-head', textContent: T('Signed out today:') }));
+                for (const { a } of left) {
+                    const chip = document.createElement('span');
+                    chip.className = 'onsite-past' + (midnightUnchecked(a) ? ' midnight' : '');
+                    chip.textContent = `${attendanceWho(a)} ${clockStamp(a.in)}–${a.out ? clockStamp(a.out) : '…'} · ${fmtHoursShort(attendanceMs(a, now) / 3600000)}` +
+                        (a.auto === 'midnight' ? (a.checked ? ' · ' + T('🌙 checked by {name}', { name: a.checked.name }) : ' · ' + T('🌙 signed out at midnight')) : '');
+                    done.appendChild(chip);
+                }
+                bar.appendChild(done);
+            }
+            // 🌙 Signed out at midnight, not checked yet (newest first)
+            if (toCheck.length) {
+                const chk = document.createElement('div');
+                chk.className = 'onsite-check';
+                chk.appendChild(Object.assign(document.createElement('span'), { className: 'onsite-check-head',
+                    textContent: T('🌙 Signed out at midnight — a floor manager checks the time they left:') }));
+                for (const { day, aid, a } of toCheck) {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'onsite-check-btn';
+                    Object.assign(btn.dataset, { building: bid, day, aid });
+                    btn.textContent = `⚠️ ${attendanceWho(a)} · ${shortDate(day)} · ${clockStamp(a.in)} → ${clockStamp(a.out)} · ${fmtHoursShort(attendanceMs(a) / 3600000)}`;
+                    btn.addEventListener('click', () => openMidnightCheck(bid, day, aid));
+                    chk.appendChild(btn);
+                }
+                bar.appendChild(chk);
+            }
+            return bar;
         }
 
         // ---- ⏲ Timers left from before sign-ins (user decision 2026-10-22, replaced 2026-10-28) ----
@@ -29808,6 +30177,10 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
                 if (signInForgotten(s, now)) { stale = true; continue; }
                 el.querySelector('.sc-time').textContent = fmtClock(signInMs(s, now));
             }
+            for (const el of document.querySelectorAll('.onsite-chip.running')) {
+                const a = attendanceOf(el.dataset.building)[el.dataset.day]?.[el.dataset.aid];
+                if (a && !a.out) el.querySelector('.sc-time').textContent = fmtClock(attendanceMs(a, now));
+            }
             if (stale) renderAll();   // a sign-in just turned 16 hours old: it shows as forgotten
             for (const el of document.querySelectorAll('.timer-slot.running')) {
                 el.querySelector('.timer-time').textContent = fmtClock(timerMs(timerOf(el.dataset.building, el.dataset.item, el.dataset.slot), now));
@@ -29815,7 +30188,7 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
             if (hoursCtx) for (const el of document.querySelectorAll('#hoursTimerPicks .timer-pick.running')) {
                 setPickTime(el, timerMs(timerOf(hoursCtx.buildingId, timerItem(hoursCtx), el.dataset.slot), now));
             }
-            if (scanState && (scanState.mode === 'out' || scanState.mode === 'chip') && !scanState.auto) renderScanDialog();
+            if (scanState && ['out', 'chip', 'bout', 'bchip'].includes(scanState.mode) && !scanState.auto) renderScanDialog();
         }
 
         // ---- ✅ Mark done — the floor manager signs a crop / equipment task off as done ----
@@ -30054,6 +30427,9 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
                 container.appendChild(addBar);
             }
 
+            // 🏢 Who is in the building, at the top (user request 2026-12-17)
+            const onSite = DB.buildings[buildingId] ? makeOnSiteBar(buildingId, dateStr) : null;
+            if (onSite) container.appendChild(onSite);
             // 🧰 Miscellaneous labour first, above the chores (user request 2026-10-30: it was at the bottom)
             if (DB.buildings[buildingId]) container.appendChild(makeMiscRow(buildingId));
             if (allTasks.length === 0) {
@@ -30120,6 +30496,8 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
                 header.appendChild(label);
                 header.appendChild(chip);
                 section.appendChild(header);
+                const onSite = makeOnSiteBar(bid, dateStr);   // 🏢 who is in, at the top
+                if (onSite) section.appendChild(onSite);
                 section.appendChild(makeMiscRow(bid));   // 🧰 first, above the chores
 
                 if (tasks.length === 0) {
@@ -30509,6 +30887,44 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
             "Fills in the hours and minutes, to the nearest 5 minutes. The timer keeps going, so everyone who worked on it can log from it.": { fr: "Remplit les heures et les minutes, arrondies aux 5 minutes. Le chrono continue, pour que chaque personne qui a travaillé puisse s’en servir.", es: "Rellena las horas y los minutos, redondeados a 5 minutos. El cronómetro sigue, para que todos los que trabajaron puedan usarlo.", vi: "Tự điền giờ và phút, làm tròn đến 5 phút. Đồng hồ vẫn chạy, để mọi người cùng làm có thể ghi giờ từ đó.", zh: "自动填入小时和分钟，四舍五入到 5 分钟。计时器继续运行，所有参与的人都可以用它记录。" },
             // 🪪 Sign-ins and badges (2026-10-28)
             "＋ Start task": { fr: "＋ Commencer une tâche", es: "＋ Empezar tarea", vi: "＋ Bắt đầu việc", zh: "＋ 开始任务" },
+            // 🏢 In the building (2026-12-17)
+            "＋ Sign in to the building": { fr: "＋ Entrer dans le bâtiment", es: "＋ Registrar entrada al edificio", vi: "＋ Vào tòa nhà", zh: "＋ 签到进入大楼" },
+            "🏢 In {building} now · {n}": { fr: "🏢 Dans {building} maintenant · {n}", es: "🏢 En {building} ahora · {n}", vi: "🏢 Đang ở {building} · {n}", zh: "🏢 现在在 {building} · {n}" },
+            "🏢 In {building} on {day}": { fr: "🏢 Dans {building} le {day}", es: "🏢 En {building} el {day}", vi: "🏢 Ở {building} ngày {day}", zh: "🏢 {day} 在 {building}" },
+            "Nobody is signed in": { fr: "Personne n’est entré", es: "Nadie ha registrado entrada", vi: "Chưa ai vào", zh: "还没有人签到" },
+            "Nobody signed in that day": { fr: "Personne n’est entré ce jour-là", es: "Nadie registró entrada ese día", vi: "Không ai vào ngày đó", zh: "那天没有人签到" },
+            "Signed out today:": { fr: "Sortis aujourd’hui :", es: "Salieron hoy:", vi: "Đã ra hôm nay:", zh: "今天已签退：" },
+            "In since {when} · {time}": { fr: "Entré à {when} · {time}", es: "Dentro desde {when} · {time}", vi: "Vào lúc {when} · {time}", zh: "{when} 签到 · {time}" },
+            "In since {when} — tap, then scan the badge to sign out": { fr: "Entré à {when} — touchez, puis scannez le badge pour sortir", es: "Dentro desde {when} — toque y escanee la credencial para salir", vi: "Vào lúc {when} — chạm rồi quét thẻ để ra", zh: "{when} 签到 — 点一下，再扫描工牌签退" },
+            "A temp crew’s badge asks how many are on it.": { fr: "Le badge d’une équipe temporaire demande combien elle compte de personnes.", es: "La credencial de un equipo temporal pregunta cuántos son.", vi: "Thẻ của nhóm tạm thời sẽ hỏi có bao nhiêu người.", zh: "临时班组的工牌会询问人数。" },
+            "Scan your badge to sign in to {building}": { fr: "Scannez votre badge pour entrer dans {building}", es: "Escanee su credencial para registrar entrada en {building}", vi: "Quét thẻ của bạn để vào {building}", zh: "扫描工牌签到进入 {building}" },
+            "Scan your badge — or just scan it at any time on the list": { fr: "Scannez votre badge — ou scannez-le à tout moment sur la liste", es: "Escanee su credencial — o escanéela en cualquier momento en la lista", vi: "Quét thẻ — hoặc quét bất cứ lúc nào trên danh sách", zh: "扫描工牌 — 也可以随时在列表上扫描" },
+            "Scan {who}’s badge to sign out of {building}": { fr: "Scannez le badge de {who} pour sortir de {building}", es: "Escanee la credencial de {who} para salir de {building}", vi: "Quét thẻ của {who} để ra khỏi {building}", zh: "扫描 {who} 的工牌签退 {building}" },
+            "Sign {who} out of {building}?": { fr: "Faire sortir {who} de {building} ?", es: "¿Registrar la salida de {who} de {building}?", vi: "Cho {who} ra khỏi {building}?", zh: "让 {who} 签退 {building}？" },
+            "Pick your building first, then scan again to sign in to it": { fr: "Choisissez d’abord votre bâtiment, puis scannez de nouveau pour y entrer", es: "Elija primero su edificio y vuelva a escanear para entrar", vi: "Chọn tòa nhà trước, rồi quét lại để vào", zh: "请先选择大楼，再扫描一次签到" },
+            "{who} is already in {building}": { fr: "{who} est déjà dans {building}", es: "{who} ya está en {building}", vi: "{who} đã ở trong {building}", zh: "{who} 已在 {building}" },
+            "signed in to {building} too": { fr: "entré aussi dans {building}", es: "también registró entrada en {building}", vi: "cũng đã vào {building}", zh: "也已签到进入 {building}" },
+            "signed out of {building} — {time}": { fr: "sorti de {building} — {time}", es: "salió de {building} — {time}", vi: "đã ra khỏi {building} — {time}", zh: "已签退 {building} — {time}" },
+            "🏢 {who} signed in to {building} at {time}": { fr: "🏢 {who} est entré dans {building} à {time}", es: "🏢 {who} entró en {building} a las {time}", vi: "🏢 {who} đã vào {building} lúc {time}", zh: "🏢 {who} 于 {time} 签到进入 {building}" },
+            "🏢 {who} signed out of {building} — in for {time}": { fr: "🏢 {who} est sorti de {building} — présent {time}", es: "🏢 {who} salió de {building} — dentro {time}", vi: "🏢 {who} đã ra khỏi {building} — ở trong {time}", zh: "🏢 {who} 已签退 {building} — 在内 {time}" },
+            "🏢 {who} signed out of {building} — under a minute, not kept": { fr: "🏢 {who} est sorti de {building} — moins d’une minute, non gardé", es: "🏢 {who} salió de {building} — menos de un minuto, no se guarda", vi: "🏢 {who} đã ra khỏi {building} — chưa đến một phút, không lưu", zh: "🏢 {who} 已签退 {building} — 不到一分钟，不记录" },
+            "🏢 Sign out of the building": { fr: "🏢 Sortir du bâtiment", es: "🏢 Registrar salida del edificio", vi: "🏢 Ra khỏi tòa nhà", zh: "🏢 签退大楼" },
+            "⏰ Still signed in to {task} since {when} — a floor manager sets the closing time in the Labour & Cost Wizard": { fr: "⏰ Toujours sur {task} depuis {when} — un chef d’équipe fixe l’heure de fin dans l’assistant Main-d’œuvre et coûts", es: "⏰ Sigue registrado en {task} desde {when} — un jefe de piso fija la hora de cierre en el asistente de Mano de obra y costos", vi: "⏰ Vẫn đang làm {task} từ {when} — quản lý ca đặt giờ kết thúc trong trình Nhân công & Chi phí", zh: "⏰ 自 {when} 起仍在 {task} — 由楼层主管在人工与成本向导中设定结束时间" },
+            "🌙 Signed out at midnight — a floor manager checks the time they left:": { fr: "🌙 Sortis à minuit — un chef d’équipe vérifie l’heure de départ :", es: "🌙 Salida a medianoche — un jefe de piso revisa la hora en que se fueron:", vi: "🌙 Tự ra lúc nửa đêm — quản lý ca kiểm tra giờ họ về:", zh: "🌙 午夜自动签退 — 由楼层主管核对离开时间：" },
+            "🌙 signed out at midnight": { fr: "🌙 sorti à minuit", es: "🌙 salida a medianoche", vi: "🌙 tự ra lúc nửa đêm", zh: "🌙 午夜签退" },
+            "🌙 checked by {name}": { fr: "🌙 vérifié par {name}", es: "🌙 revisado por {name}", vi: "🌙 {name} đã kiểm tra", zh: "🌙 由 {name} 核对" },
+            "🌙 {who} — signed out at midnight": { fr: "🌙 {who} — sorti à minuit", es: "🌙 {who} — salida a medianoche", vi: "🌙 {who} — tự ra lúc nửa đêm", zh: "🌙 {who} — 午夜签退" },
+            "{building} · {day}: signed in at {in} and not signed out, so they were signed out at midnight ({time}). When did they really leave? A floor manager checks it.": { fr: "{building} · {day} : entré à {in} sans sortir, donc sorti à minuit ({time}). À quelle heure est-il vraiment parti ? Un chef d’équipe le vérifie.", es: "{building} · {day}: entró a las {in} y no registró salida, así que salió a medianoche ({time}). ¿A qué hora se fue de verdad? Lo revisa un jefe de piso.", vi: "{building} · {day}: vào lúc {in} và không ra, nên tự ra lúc nửa đêm ({time}). Thật ra họ về lúc nào? Quản lý ca kiểm tra.", zh: "{building} · {day}：{in} 签到后未签退，因此在午夜自动签退（{time}）。实际何时离开？由楼层主管核对。" },
+            "They left at": { fr: "Parti à", es: "Se fue a las", vi: "Về lúc", zh: "离开时间" },
+            "✓ Midnight is right": { fr: "✓ Minuit est juste", es: "✓ La medianoche es correcta", vi: "✓ Nửa đêm là đúng", zh: "✓ 午夜无误" },
+            "Save this time": { fr: "Enregistrer cette heure", es: "Guardar esta hora", vi: "Lưu giờ này", zh: "保存此时间" },
+            "Pick the time they left": { fr: "Choisissez l’heure de départ", es: "Elija la hora en que se fue", vi: "Chọn giờ họ về", zh: "请选择离开时间" },
+            "That’s before they signed in": { fr: "C’est avant leur entrée", es: "Es antes de que entrara", vi: "Trước giờ họ vào", zh: "早于签到时间" },
+            "That’s after midnight": { fr: "C’est après minuit", es: "Es después de la medianoche", vi: "Sau nửa đêm", zh: "晚于午夜" },
+            "{who} left {building} at {time} on {day}": { fr: "{who} a quitté {building} à {time} le {day}", es: "{who} salió de {building} a las {time} el {day}", vi: "{who} rời {building} lúc {time} ngày {day}", zh: "{who} 于 {day} {time} 离开 {building}" },
+            "{who} was in {building} until midnight on {day}": { fr: "{who} était dans {building} jusqu’à minuit le {day}", es: "{who} estuvo en {building} hasta medianoche el {day}", vi: "{who} ở {building} đến nửa đêm ngày {day}", zh: "{who} 于 {day} 在 {building} 直到午夜" },
+            "That sign-out was checked meanwhile — nothing was changed": { fr: "Cette sortie a été vérifiée entre-temps — rien n’a changé", es: "Esa salida ya se revisó — no se cambió nada", vi: "Lần ra này đã được kiểm tra rồi — không thay đổi gì", zh: "该签退已被核对 — 未作更改" },
+            "🌙 Checked by {name}: {what}": { fr: "🌙 Vérifié par {name} : {what}", es: "🌙 Revisado por {name}: {what}", vi: "🌙 {name} đã kiểm tra: {what}", zh: "🌙 {name} 已核对：{what}" },
             "Scan your badge to start this task": { fr: "Scannez votre badge pour commencer cette tâche", es: "Escanee su credencial para empezar esta tarea", vi: "Quét thẻ của bạn để bắt đầu việc này", zh: "扫描您的工牌以开始此任务" },
             "A temp crew’s badge asks how many are on it. No badge? Use ⏱ Log.": { fr: "Le badge d’une équipe temporaire demande combien elle compte de personnes. Pas de badge ? Utilisez ⏱ Heures.", es: "La credencial de una cuadrilla temporal pregunta cuántos son. ¿Sin credencial? Use ⏱ Registrar.", vi: "Thẻ của tổ thời vụ sẽ hỏi có bao nhiêu người. Không có thẻ? Dùng ⏱ Ghi giờ.", zh: "临时班组的工牌会询问人数。没有工牌？请用 ⏱ 记录。" },
             "How many on {crew} today?": { fr: "Combien de personnes dans {crew} aujourd’hui ?", es: "¿Cuántos hay hoy en {crew}?", vi: "Hôm nay {crew} có bao nhiêu người?", zh: "{crew} 今天有几人？" },
@@ -30629,6 +31045,7 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
             // 🪪 Sign-ins: the scan dialog, and a badge scanned on the list signs its person out
             $('scanOk').addEventListener('click', confirmScanDialog);
             $('scanCancel').addEventListener('click', closeScanDialog);
+            $('scanLeave').addEventListener('click', leaveFromScanDialog);
             $('scanDialog').addEventListener('click', (e) => { if (e.target === $('scanDialog')) closeScanDialog(); });
             $('scanDialog').addEventListener('keydown', (e) => {
                 if (e.key === 'Escape') closeScanDialog();
@@ -41095,7 +41512,71 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
                     }
                 }
             }
-            return rows.concat(rptChoreLabour());
+            return rows.concat(rptChoreLabour(), rptOnSiteLabour());
+        }
+
+        // 🏢 Time in the building (user request 2026-12-17): DailyWizard's building sign-ins,
+        //   _DailyWizard.buildings[<id>].attendance[<YYYY-MM-DD>][<at_…>] = { employee, crewSize?, in, out?, badge, by, auto?, checked? }
+        // A stay runs from `in` to `out`; one still open on an earlier day ends at that day's midnight (DailyWizard signs it
+        // out there, flagged `auto: 'midnight'`, until a floor manager checks it), and today's runs to now. A crew's are
+        // person-hours (× its size), like its hours on tasks. The time each person was in the building that day and didn't
+        // log on any task (chores, 🧰 Misc, crop, equipment or other tasks, wherever) is shared labour, like a whole-building
+        // chore's: it goes to the buildings they were in that day by their time there, and is spread over the grams shipped
+        // (rptSharedRates). So people who don't show up cost nothing and people who stay late count, whatever the roster's
+        // work days say: the labour comes from the time they were in, never from their scheduled shifts.
+        const ONSITE_LABEL = '🏢 In the building, not on a task';
+        function onSiteStays() {
+            const out = [], now = Date.now(), today = localDateStr(new Date());
+            for (const [bid, b] of Object.entries(DB.data._DailyWizard?.buildings || {})) {
+                for (const [day, recs] of Object.entries(b?.attendance || {})) {
+                    if (!isDay(day) || !recs || typeof recs !== 'object') continue;
+                    const [y, m, d] = day.split('-').map(Number), midnight = new Date(y, m - 1, d + 1).getTime();
+                    for (const [aid, a] of Object.entries(recs)) {
+                        const inMs = Date.parse(a?.in);
+                        if (!a?.employee || !Number.isFinite(inMs)) continue;
+                        const open = !a.out, outMs = a.out ? Date.parse(a.out) : day < today ? midnight : Math.min(now, midnight);
+                        if (!Number.isFinite(outMs) || outMs <= inMs) continue;
+                        const size = Number.isInteger(a.crewSize) && a.crewSize > 0 ? a.crewSize : 1;
+                        out.push({ bid, day, aid, a, person: a.employee, inMs, outMs, open: open && day === today,
+                            midnight: a.auto === 'midnight' || (open && day < today), checked: a.checked || null,
+                            hours: Math.round((outMs - inMs) / 60000) * size / 60 });
+                    }
+                }
+            }
+            return out.sort((x, y) => x.inMs - y.inMs);
+        }
+        // Hours logged on any work, by day and person (live entries; a crew's are person-hours)
+        function loggedByPersonDay() {
+            const out = new Map(), add = (d, who, h) => { if (who && h > 0 && isDay(d)) { const k = d + '|' + who; out.set(k, (out.get(k) || 0) + h); } };
+            for (const ev of DB.data.calendarEvents || []) for (const [d, list] of Object.entries(ev?.labour_map || {})) for (const e of Array.isArray(list) ? list : []) if (e?.temp == null) add(d, e?.employee, Number(e?.hours) || 0);
+            for (const b of Object.values(DB.data._DailyWizard?.buildings || {})) for (const [d, byCode] of Object.entries(b?.labour || {})) {
+                for (const list of Object.values(byCode || {})) for (const e of Array.isArray(list) ? list : []) if (e?.temp == null && !e?.removedAt) add(d, e?.employee, Number(e?.hours) || 0);
+            }
+            return out;
+        }
+        // Each stay with its share of the time not on a task: the person's day in every building, less what they logged
+        function onSiteDays() {
+            const stays = onSiteStays(), logged = loggedByPersonDay(), days = new Map();
+            for (const st of stays) {
+                const k = st.day + '|' + st.person, x = days.get(k) || days.set(k, { day: st.day, person: st.person, onSite: 0, stays: [] }).get(k);
+                x.onSite += st.hours;
+                x.stays.push(st);
+            }
+            for (const [k, x] of days) {
+                x.logged = logged.get(k) || 0;
+                x.unlogged = Math.max(0, x.onSite - x.logged);
+                for (const st of x.stays) st.unlogged = x.onSite > 0 ? x.unlogged * st.hours / x.onSite : 0;
+            }
+            return { stays, days };
+        }
+        function rptOnSiteLabour() {
+            const rows = [];
+            for (const st of onSiteDays().stays) {
+                if (!(st.unlogged > 1e-9)) continue;
+                rows.push({ date: st.day, hours: st.unlogged, logged: st.unlogged, kind: 'onsite', code: 'onsite', roomId: null, buildingId: st.bid,
+                    label: ONSITE_LABEL, person: st.person, temp: false, wage: null });
+            }
+            return rows;
         }
 
         // DailyWizard chore hours: _DailyWizard.buildings[<id>].labour[<day>][<task code>] = [{ employee | temp, hours, … }],
@@ -41291,7 +41772,7 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
 
         // Hours logged by work date in [from, to]: crop tasks (and the temps' share of them), equipment, chores
         function rptHours(M, from, to) {
-            const out = { crop: 0, temp: 0, equipment: 0, chore: 0, other: 0, byTask: {}, byMonth: {} };
+            const out = { crop: 0, temp: 0, equipment: 0, chore: 0, other: 0, onsite: 0, byTask: {}, byMonth: {} };
             for (const c of M.crops) {
                 if (!rptCropMatch(c)) continue;
                 for (const [tt, t] of Object.entries(c.labour?.byTask || {})) {
@@ -41318,7 +41799,7 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
                 out[r.kind] = (out[r.kind] || 0) + r.hours;
                 out.byMonth[r.date.slice(0, 7)] = (out.byMonth[r.date.slice(0, 7)] || 0) + r.hours;
             }
-            out.total = out.crop + out.equipment + out.chore + out.other;
+            out.total = out.crop + out.equipment + out.chore + out.other + out.onsite;
             return out;
         }
 
@@ -43036,6 +43517,7 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
         function rptMix(M) {
             const h = rptHours(M, M.per.from, M.per.to);
             const segs = [{ k: 'Crop tasks', v: h.crop, c: 'var(--rv-blue)' }, { k: 'Daily chores', v: h.chore, c: 'var(--rv-orange)' }, { k: 'Equipment & other', v: h.equipment + h.other, c: 'var(--rv-aqua)' }];
+            if (h.onsite > 0) segs.push({ k: 'In the building, not on a task', v: h.onsite, c: 'var(--rv-yellow)' });
             const total = rSum(segs, x => x.v);
             if (total <= 0) return null;
             // Logged vs scheduled: hours roster staff logged (not temps) against their shifts, up to today
@@ -43044,9 +43526,15 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
                 const share = t.act > 0 ? 1 - t.temp / t.act : 1;
                 for (const [d, hrs] of Object.entries(t.days || {})) if (inRange(d, M.per.from, M.per.to)) staffLogged += hrs * share;
             }
-            for (const r of M.other) if (!r.temp && inRange(r.date, M.per.from, M.per.to)) staffLogged += r.hours;
+            for (const r of M.other) if (!r.temp && r.kind !== 'onsite' && inRange(r.date, M.per.from, M.per.to)) staffLogged += r.hours;
             const sched = rSum(Object.values(rptCapacity(M.per.from, M.per.to)));
-            const W = 640, H = 250, cx = 130, cy = 125;
+            // 🏢 Time people were signed in to a building (the building filter applies), and how much of it went on tasks
+            let inBldg = 0, inBldgTasks = 0;
+            for (const st of onSiteDays().stays) {
+                if (!inRange(st.day, M.per.from, M.per.to) || RPT.strain || RPT.room || (RPT.building && st.bid !== RPT.building)) continue;
+                inBldg += st.hours; inBldgTasks += st.hours - st.unlogged;
+            }
+            const W = 640, H = inBldg > 0 ? 270 : 250, cx = 130, cy = 125;
             const live = segs.filter(g => g.v > 0);
             let s = '';
             if (live.length >= 2) {
@@ -43056,11 +43544,14 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
             } else {
                 s += rT(cx, cy - 18, rN(total, 0), 'rv-big', 'middle') + rT(cx, cy, 'hours logged, all on', 'rv-ax', 'middle') + rT(cx, cy + 16, live[0].k.toLowerCase(), 'rv-ax', 'middle');
             }
-            segs.forEach((g, i) => { const y = 62 + i * 46; s += rRect(270, y - 11, 12, 12, `fill:${g.c}`, '', 3) + rT(290, y, g.k, 'rv-lblp') + rT(W - 12, y, `${rN(g.v, 0)} h`, 'rv-val', 'end') + rT(W - 12, y + 18, rPct(g.v / total, 1), 'rv-ax', 'end'); });
+            const step = segs.length > 3 ? 34 : 46, y0 = segs.length > 3 ? 46 : 62;
+            segs.forEach((g, i) => { const y = y0 + i * step; s += rRect(270, y - 11, 12, 12, `fill:${g.c}`, '', 3) + rT(290, y, g.k, 'rv-lblp') + rT(W - 12, y, `${rN(g.v, 0)} h`, 'rv-val', 'end') + rT(W - 12, y + 18, rPct(g.v / total, 1), 'rv-ax', 'end'); });
             s += rHl(270, W - 12, 196);
             s += rT(270, 218, h.crop > 0 ? `Temps did ${rPct(h.temp / h.crop)} of crop-task hours` : 'No crop-task hours yet', 'rv-lbl');
             s += rT(270, 238, sched > 0 ? `Staff logged ${rPct(staffLogged / sched)} of their scheduled shift hours` : 'No roster shifts in this period', 'rv-lbl');
-            return { svg: rSvg(W, H, s, 'Labour mix'), table: { cols: [{ h: 'Work type' }, { h: 'Hours', n: 1 }, { h: 'Share', n: 1 }], rows: segs.map(g => [g.k, rN(g.v, 1), rPct(g.v / total, 1)]).concat([['Staff shift hours scheduled', rN(sched, 0), ''], ['Staff hours logged', rN(staffLogged, 1), sched > 0 ? rPct(staffLogged / sched, 1) : '']]) } };
+            if (inBldg > 0) s += rT(270, 258, `🏢 ${rN(inBldg, 0)} h signed in to a building · ${rPct(inBldgTasks / inBldg)} of it on tasks`, 'rv-lbl');
+            const extra = inBldg > 0 ? [['Hours signed in to a building', rN(inBldg, 1), ''], ['…of them logged on tasks', rN(inBldgTasks, 1), rPct(inBldgTasks / inBldg, 1)]] : [];
+            return { svg: rSvg(W, H, s, 'Labour mix'), table: { cols: [{ h: 'Work type' }, { h: 'Hours', n: 1 }, { h: 'Share', n: 1 }], rows: segs.map(g => [g.k, rN(g.v, 1), rPct(g.v / total, 1)]).concat([['Staff shift hours scheduled', rN(sched, 0), ''], ['Staff hours logged', rN(staffLogged, 1), sched > 0 ? rPct(staffLogged / sched, 1) : '']], extra) } };
         }
         function rptWaterfall(M) {
             if (!wagesLoaded()) return { empty: rEmpty('Open Wages.json in SitkaTools to see labour cost.', 'Costs use today’s wages (closed-out lots keep the cost saved with their summary). No figure is shown per person.') };
@@ -45266,7 +45757,8 @@ document.getElementById('bpPrint').addEventListener('click', () => window.print(
             const M = logModel();
             logFillFilters(M.all);
             $('logBody').innerHTML = logHtml(M);
-            $('logOpen').innerHTML = logOpenHtml(true);
+            onSiteDayCache = null;
+            $('logOpen').innerHTML = logOpenHtml(true) + logOnSiteHtml();
         }
 
         // ---- ⏰ Still signed in (user decision 2026-10-28) ----
@@ -45307,6 +45799,38 @@ document.getElementById('bpPrint').addEventListener('click', () => window.print(
             return `<div class="log-section log-open"><h4>⏰ Still signed in<span>${list.length} sign-in${list.length === 1 ? '' : 's'}${forgotten ? ` · ${forgotten} forgot to sign out` : ''}</span></h4>` +
                 `<table class="log-table"><thead><tr><th>Who</th><th>Work</th><th>Since</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
         }
+        // ---- 🏢 Time in the building (user request 2026-12-17) ----
+        // DailyWizard's building sign-ins for the log's dates, person and building: in → out, the time in, what of it was
+        // logged on tasks that day, and what wasn't (shared like a whole-building chore in the Reports). A stay still in at
+        // midnight was signed out there, flagged 🌙 until a floor manager checks it in DailyWizard on that building's device.
+        // Read-only, hours only.
+        function logOnSiteHtml() {
+            const stays = onSiteDays().stays.filter(st => (!DeviceView.building || st.bid === DeviceView.building) &&
+                (!LOG.from || st.day >= LOG.from) && (!LOG.to || st.day <= LOG.to) && (!LOG.person || st.person === LOG.person) &&
+                (!LOG.building || st.bid === LOG.building));
+            if (!stays.length) return '';
+            const t = ms => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+            const rows = stays.slice().reverse().map(st => {
+                const a = st.a, bName = DB.data.buildings?.[st.bid]?.name || st.bid;
+                const who = a.crewSize > 0 ? `👥 ${a.employee} × ${a.crewSize}` : a.employee;
+                const flags = [];
+                if (st.open) flags.push('<span>on now</span>');
+                if (st.midnight && !st.checked) flags.push(`<span class="forgot">🌙 signed out at midnight — a floor manager checks it in DailyWizard on ${escapeHtml(bName)}'s device</span>`);
+                if (st.checked) flags.push(`<span>🌙 checked by ${escapeHtml(st.checked.name || '?')}${st.checked.was ? ` — left at ${escapeHtml(t(st.outMs))}, not midnight` : ' — midnight is right'}</span>`);
+                const day = onSiteDayOf(st);
+                if (day && day.logged > day.onSite + 1e-9) flags.push(`<span class="forgot">⚠️ ${escapeHtml(logFmt(day.logged))} on tasks that day — more than their ${escapeHtml(logFmt(day.onSite))} in the building</span>`);
+                return `<tr><td style="white-space:nowrap">${escapeHtml(logDayTitle(st.day))}</td><td><strong>${escapeHtml(who)}</strong></td><td>${escapeHtml(bName)}</td>` +
+                    `<td style="white-space:nowrap">${escapeHtml(t(st.inMs))} → ${st.open ? 'now' : escapeHtml(t(st.outMs))}${st.midnight && !st.checked ? ' 🌙' : ''}</td>` +
+                    `<td class="num">${escapeHtml(logFmt(st.hours))}</td><td class="num">${escapeHtml(logFmt(st.hours - st.unlogged))}</td><td class="num">${escapeHtml(logFmt(st.unlogged))}</td><td>${flags.join('<br>')}</td></tr>`;
+            }).join('');
+            const sum = (f) => stays.reduce((n, st) => n + f(st), 0);
+            const toCheck = stays.filter(st => st.midnight && !st.checked).length;
+            return `<div class="log-section log-open log-onsite"><h4>🏢 Time in the building<span>${stays.length} sign-in${stays.length === 1 ? '' : 's'} · ${escapeHtml(logFmt(sum(st => st.hours)))} in · ` +
+                `${escapeHtml(logFmt(sum(st => st.hours - st.unlogged)))} on tasks · ${escapeHtml(logFmt(sum(st => st.unlogged)))} not on a task (shared like a whole-building chore)${toCheck ? ` · 🌙 ${toCheck} to check` : ''}</span></h4>` +
+                `<table class="log-table"><thead><tr><th>Day</th><th>Who</th><th>Building</th><th>In → out</th><th>In the building</th><th>On tasks</th><th>Not on a task</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+        }
+        let onSiteDayCache = null;
+        const onSiteDayOf = st => (onSiteDayCache || (onSiteDayCache = onSiteDays().days)).get(st.day + '|' + st.person);
         $('logOpen').addEventListener('click', (e) => {
             const sid = e.target.closest('[data-closing]')?.dataset.closing;
             if (sid) openClosingDialog(sid);
@@ -45414,7 +45938,7 @@ document.getElementById('bpPrint').addEventListener('click', () => window.print(
                 .log-sig { cursor: default; } .log-table tr { break-inside: avoid; } @media print { .log-section { overflow: visible; } }`)}</head><body>${rptPrintBody(`
 <div class="bp-bar"><span>Labour Log</span><button type="button" id="bpPrint">🖨️ Print / Save as PDF</button></div>
 <header class="bp-head"><h1>SitkaTools — Labour Log</h1><p>${escapeHtml(scope)}</p><p>Printed ${escapeHtml(new Date().toLocaleString())}</p></header>
-${logOpenHtml(false)}${logHtml(M)}
+${logOpenHtml(false)}${(onSiteDayCache = null, logOnSiteHtml())}${logHtml(M)}
 `)}
 <script>document.getElementById('bpPrint').addEventListener('click', () => window.print());<\/script></body></html>`);
             win.document.close();
