@@ -41830,11 +41830,12 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
             for (const [ym, f] of Object.entries(frozen)) {
                 if (`${ym}-31` < from || `${ym}-01` > to) continue;
                 // Room-chore hours frozen as shared that a crop now carries (its grow log, filled in late, puts it in the
-                // room that day): the frozen $ keeps its rate, for only the hours still shared, so none count twice (review C7)
+                // room that day), and building time that hours logged late now cover: the frozen $ keeps its rate, for only
+                // the hours still shared, so none count twice (review C7, rptFrozenFollowsLive)
                 const live = (M._ovLive || (M._ovLive = {}))[ym] || (M._ovLive[ym] = new Map(rptOverheadRows(M, ym).map(r => [r.slice(0, 4).join('|'), r[4]])));
                 for (const [d, bid, roomId, kind, h, c, miss] of f.rows || []) {
                     if (!inRange(d, from, to) || !rptRowMatch({ buildingId: bid || null, roomId: roomId || null })) continue;
-                    const lh = kind === 'chore' && roomId ? live.get([d, bid, roomId, kind].join('|')) || 0 : h;
+                    const lh = rptFrozenFollowsLive(kind, roomId) ? live.get([d, bid, roomId, kind].join('|')) || 0 : h;
                     const k = h > 0 && lh < h ? lh / h : 1;
                     cost += c * k; missing += miss * k;
                 }
@@ -41866,6 +41867,12 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
             const r2 = v => Math.round(v * 100) / 100;
             return [...agg.values()].map(a => [a[0], a[1], a[2], a[3], r2(a[4]), r2(a[5]), r2(a[6])]).sort((x, y) => x[0].localeCompare(y[0]));
         }
+        // Frozen shared hours that can turn out not to be shared after all, so a month's frozen $ for them counts only the
+        // hours still shared now, at the rate frozen (rptOtherCost, rptOverheadBy): room-chore hours a crop now carries (its
+        // grow log filled in late, review C7), and 🏢 time in the building that hours logged late now cover (a ⏱ Log after
+        // the month was frozen, a closing time on a forgotten task sign-in: user request 2026-12-17). Never more than frozen:
+        // a month whose shared hours grew is marked changed in Setup & data, to re-freeze.
+        const rptFrozenFollowsLive = (kind, roomId) => (kind === 'chore' && !!roomId) || kind === 'onsite';
         const rptRowsTotal = rows => ({ hours: rSum(rows, r => r[4]), cost: rSum(rows, r => r[5]), missing: rSum(rows, r => r[6]) });
         // Freeze every finished month with overhead that isn't frozen yet. Office only, with wages. Returns the months frozen.
         function rptFreezeOverhead(M) {
@@ -42965,11 +42972,11 @@ ${supplies ? `<h2>Supplies</h2><table><thead><tr><th>Supply</th><th>Quantity</th
             }
             for (const [ym, f] of Object.entries(frozen)) {
                 if (`${ym}-31` < from || `${ym}-01` > to) continue;
-                // Room-chore hours frozen as shared that a crop now carries count only once (review C7), as in rptOtherCost
+                // Room-chore hours a crop now carries, and building time hours logged late now cover, count only once (review C7), as in rptOtherCost
                 const live = (M._ovLive || (M._ovLive = {}))[ym] || (M._ovLive[ym] = new Map(rptOverheadRows(M, ym).map(r => [r.slice(0, 4).join('|'), r[4]])));
                 for (const [d, bid, roomId, kind, h, c, miss] of f.rows || []) {
                     if (!inRange(d, from, to)) continue;
-                    const lh = kind === 'chore' && roomId ? live.get([d, bid, roomId, kind].join('|')) || 0 : h;
+                    const lh = rptFrozenFollowsLive(kind, roomId) ? live.get([d, bid, roomId, kind].join('|')) || 0 : h;
                     const k = h > 0 && lh < h ? lh / h : 1;
                     add(bid || null, c * k, miss * k);
                 }
@@ -45207,7 +45214,7 @@ ${ctlsBody(C, true)}
                     control: `<button type="button" class="rpt-tbtn" id="rptSaveAll"${ready.length ? '' : ' disabled'}>💾 Save ${ready.length} shipped</button><button type="button" class="rpt-tbtn" id="rptImportBtn">📂 Import archived lots</button>`,
                     body: live.length || closed.length ? `<div class="rpt-tbl"><table><thead><tr><th>Lot</th><th>Strain</th><th>Harvest</th><th class="n">Flower</th><th class="n">THC</th><th>Summary</th><th></th></tr></thead><tbody>${sumRows}</tbody></table></div>` : rEmpty('No lots with a harvest scheduled yet.', ''),
                     source: '_EmployeeWizard.crops · Archive/Lot-<id>-<date>.json files from SitkaTools close-out' }) +
-                (wagesLoaded() ? rCard({ wide: true, title: '🔒 Overhead frozen by month', sub: 'Shared labour — whole-building chores, equipment and other tasks’ hours, room chores on days their room held no lot — is priced at the wages of the day. Each month is frozen once it’s over, the first time the Reports open, so a later raise doesn’t change it. The live figure is still worked out every time: a month that no longer matches its frozen copy is marked, and “Use today’s numbers” re-freezes it (the earlier copy is kept).',
+                (wagesLoaded() ? rCard({ wide: true, title: '🔒 Overhead frozen by month', sub: 'Shared labour — whole-building chores, equipment and other tasks’ hours, room chores on days their room held no lot, 🏢 time in the building not on a task — is priced at the wages of the day. Hours logged later that now take some of it (a crop carries a room chore, a task covers building time) aren’t counted twice: the frozen $ counts only the hours still shared. Each month is frozen once it’s over, the first time the Reports open, so a later raise doesn’t change it. The live figure is still worked out every time: a month that no longer matches its frozen copy is marked, and “Use today’s numbers” re-freezes it (the earlier copy is kept).',
                     body: (() => {
                         const cmp = rptOverheadCompare(M);
                         if (!cmp.length) return rEmpty('No month frozen yet.', 'A month is frozen once it’s over and has shared labour logged.');
