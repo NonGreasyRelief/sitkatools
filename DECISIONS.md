@@ -169,6 +169,7 @@ Format: `date · decision`. "undated" means the doc recorded no date.
 
 ## Labour & Cost Wizard
 
+- 2026-12-17 · a frozen month's 🏢 building time follows hours logged after the freeze: its frozen $ counts only the hours still not on a task, at the frozen rate (as room chores a crop later carries, review C7), so late ⏱ Log hours or closing times aren't counted twice; more building time found later marks the month changed, to re-freeze
 - 2026-12-17 · time in the building not logged on any task is shared labour, like a whole-building chore, per person and day (time in − hours logged, never below 0), from actual sign-ins and sign-outs, never from the roster's work days (they stay for roster capacity only); the 📜 Labour Log lists the stays and flags midnight sign-outs
 - 2026-10-28 · 🪪 badges: a Code 128 (set C) barcode of 16 digits (a 4-digit number and 12 secret digits), kept only as a salted hash like PINs; a badge prints only when it's made (reprinting = a new badge, the old one stops working); CR80 cards, portrait, 54 × 86 mm, 9 to a letter page
 - 2026-10-28 · 👥 temp crews: a roster entry with one badge for the whole crew, its wage the rate per person; no work week, time off, floor manager or shifts

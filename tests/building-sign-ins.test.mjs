@@ -138,6 +138,27 @@ export async function run(b, BASE) {
     const crew = await b.run(ew, `return rptOnSiteLabour().find(r => r.person === 'Crew A' && r.date === ${JSON.stringify(T)}) || null;`);
     check('a crew counts person-hours: 3 of them in for an hour = 3 h', crew && Math.abs(crew.hours - 3) < 0.01, JSON.stringify(crew));
     check('the shared pool carries it (rptOtherLabour)', await b.run(ew, `return rptOtherLabour().some(r => r.kind === 'onsite' && r.person === 'Blair');`));
+
+    // ---- 🔒 A frozen month: hours logged late on a day of building time aren't counted twice ----
+    // Alex in Building 1 for 8 h on a day of an earlier month; the month is frozen; then 3 h on a crop task are logged for
+    // that day. The frozen building share keeps its rate for the 5 h still shared, and Setup & data marks the month changed.
+    const D = today(-40), DM = D.slice(0, 7);
+    const fz = await b.run(ew, `
+        const D = ${JSON.stringify(D)}, b1 = DB.data._DailyWizard.buildings.B1;
+        (b1.attendance[D] = b1.attendance[D] || {}).at_alexfrozen = { employee: 'Alex', in: new Date(D + 'T08:00:00').toISOString(), out: new Date(D + 'T16:00:00').toISOString(), badge: '1001', by: 'B1' };
+        delete (DB.data._EmployeeWizard.overheadCosts || {})[${JSON.stringify(DM)}];
+        const logged = rptOtherLabour().filter(r => r.kind === 'onsite' && r.date === D && r.person === 'Alex').reduce((n, r) => n + r.hours, 0);
+        const froze = rptFreezeOverhead(rptModel());
+        const row = (DB.data._EmployeeWizard.overheadCosts[${JSON.stringify(DM)}]?.rows || []).find(r => r[0] === D && r[1] === 'B1' && r[3] === 'onsite');
+        const before = rptOverheadBy(rptModel(), D, D).get('B1')?.cost || 0, otherBefore = rptOtherCost(rptModel(), D, D);
+        const ev = DB.data.calendarEvents.find(e => e.sourceTool === 'CropLabourWizard' && e.lotId);
+        ((ev.labour_map = ev.labour_map || {})[D] = ev.labour_map[D] || []).push({ id: 'le_latefrozen', employee: 'Alex', hours: 3 });
+        const after = rptOverheadBy(rptModel(), D, D).get('B1')?.cost || 0, otherAfter = rptOtherCost(rptModel(), D, D);
+        const cmp = rptOverheadCompare(rptModel()).find(x => x.ym === ${JSON.stringify(DM)});
+        return { logged, froze, row, before, after, otherBefore, otherAfter, wage: wageOn('Alex', D), changed: !!cmp?.changed };`);
+    check('a past month with building time is frozen: Alex\'s 8 h in the building, priced', fz.froze.includes(DM) && fz.row && Math.abs(fz.row[4] - 8) < 0.01 && Math.abs(fz.row[5] - 8 * fz.wage) < 0.01, JSON.stringify(fz));
+    check('…3 h logged on a crop task that day afterwards take 3 h off the frozen building share (not counted twice)', Math.abs((fz.before - fz.after) - 3 * fz.wage) < 0.01 && Math.abs((fz.otherBefore.cost - fz.otherAfter.cost) - 3 * fz.wage) < 0.01, JSON.stringify(fz));
+    check('…and Setup & data marks the month changed since it was frozen', fz.changed, JSON.stringify(fz));
     // 📜 Labour Log: the 🏢 card
     await b.run(ew, `document.getElementById('tabLog').click();`, { user: true });
     const log = await b.run(ew, `document.getElementById('logFrom').value = ${JSON.stringify(Y2)}; document.getElementById('logFrom').dispatchEvent(new Event('change')); return document.getElementById('logOpen').innerText;`);
