@@ -5,11 +5,12 @@ Per-building **daily chore lists** plus that day's calendar events, as a tablet 
 - **Planning (floor manager):** pick a building, unlock ✏️ edit mode with their PIN, then add, edit and reorder its daily tasks and write their steps ("🔒 Edit Mode and Floor Manager PINs").
 - **Floor (staff, tablet):** open it from SitkaTools (a tab), pick the building or All Buildings, and work down the list.
 - For any date (default today) it shows the building's tasks for that day, then that building's calendar events for the day (CropLabourWizard, CropProjection, EquipmentWizard, GeneralEvent).
+- **🏢 In the building** at the top of the list: a badge scan signs people in to the building and out again, with their names and time in shown until they leave; still in at midnight, they're signed out at midnight for a floor manager to check ("🏢 In the building").
 - Ticks save per day ("Check-offs — Saved Per Day"); **＋ Start task** on every row and a badge scan sign people in and out, logging their hours by themselves ("🪪 Sign-ins"); **🧰 Miscellaneous labour**, at the end of every building's list, takes hours on anything that isn't on it ("🧰 Miscellaneous labour"); **⏱ Log** records hours ("⏱ Hours"); past crop and equipment tasks stay under **⏰ Still open** until the floor manager signs them off ("⏰ Still open and ✅ Mark done"); **🌐 Language** switches the screen and the chore text ("🌐 Language").
 
 ## What It Reads and Writes
 
-- **`_DailyWizard`:** only DailyWizard writes it (task lists, chore hours, check-offs, sign-ins, timers left from before, adjustments), and SitkaTools when it files a floor manager's closing time on a forgotten sign-in (root `CLAUDE.md` → "Shared Database"). EmployeeWizard's Reports and Labour Log read the chore hours and sign-ins.
+- **`_DailyWizard`:** only DailyWizard writes it (task lists, chore hours, check-offs, sign-ins, time in the building, timers left from before, adjustments), and SitkaTools when it files a floor manager's closing time on a forgotten sign-in (root `CLAUDE.md` → "Shared Database"). EmployeeWizard's Reports and Labour Log read the chore hours, sign-ins and time in the building.
 - **Calendar events:** never created, edited, moved or deleted, and nothing is appended. On a crop or equipment event it writes only the floor fields `labour_map` ("⏱ Hours") and `completed` / `completedBy` ("✅ Mark done").
 - **Reads:** events' `date`, `endDate`, `title`, `sourceTool`, `lotId`, `roomId`, `roomPhase`, `taskType`, `completed` / `completedBy`, `estStaff` / `estMinutes`; `rooms`, `buildings`, `lots` (attribution); `_EmployeeWizard.employees` (names for hours, `floorManager` for Mark done, `pin` for edit mode and deletions, `badge` for scans, `crew` for temp crews).
 - No network calls (🗣️ Talk only opens a link). No browser storage of its own. Emoji data is embedded.
@@ -79,6 +80,8 @@ A task appears on a date when its weekday is in `days` **or** its day of month i
                "initials": { "name": "Kasia", "strokes": [[0.2, 0.6, 0.3, 0.4]] }, "at": "<ISO>", "by": "B6" } ] } },
   "checks": { "2026-10-12": { "j234": { "at": "<ISO>", "by": "B6" }, "ev:<event id>": { "at": "<ISO>", "by": "B6" } } },
   "signIns": { "si_k3m9qa2xtd": { "item": "j234", "title": "💧 Water plants", "employee": "Kasia", "crewSize": 5, "since": "<ISO>", "by": "B6", "badge": "0417", "note": "…" } },
+  "attendance": { "2026-10-12": { "at_p4k8wz2mxa": { "employee": "Kasia", "crewSize": 5, "in": "<ISO>", "out": "<ISO>", "badge": "0417", "by": "B6",
+               "auto": "midnight", "checked": { "name": "Lee", "badge": "0102", "at": "<ISO>", "by": "B6", "was": "<ISO midnight>" } } } },
   "timers": { "j234": { "1": { "label": "KN", "ms": 0, "since": "<ISO>" }, "2": { "ms": 310000 } }, "ev:<event id>": { … } },
   "adjustments": [
     { "at": "<ISO>", "by": "B6", "date": "2026-10-12", "code": "j234", "entry": { "…": "the removed entry" }, "approvedBy": "Kasia" },
@@ -159,6 +162,17 @@ Events show on every day of `[date, endDate]`. `buildingForEvent(ev)` resolves a
 - Ticked rows stay in place, with an accent check, muted text and a struck-through name.
 - Progress: `✅ done/total` in the status bar; `done/total` per section header in All Buildings.
 
+## 🏢 In the building
+
+User request 2026-12-17: who is in the building, and for how long, with their time in the building counted as labour even when it's on no task.
+
+- **At the top of the list** (above 🧰 Miscellaneous labour, in each building's section in All Buildings): "🏢 In {building} now · N", **＋ Sign in to the building**, then a chip for everyone in (`Kasia · 3:42:10`, `👥 Crew A × 5 · …`, ticking), then "Signed out today:" with each stay (`Kasia 7:02 AM–4:31 PM · 9h 29m`), then the 🌙 midnight sign-outs waiting for a check. On another day it reads "🏢 In {building} on {day}", read only (no ＋ and no chips), with each stay and "🌙 checked by …". ＋ and the chips show only where ＋ Start task does (`timersShown`: today, a building this device can change).
+- **Signing in:** a badge scanned on the list, when the person is on no task and not in yet, signs them in to the building this device is (its own; on a single file or the office, the building on screen; "Pick your building first" in All Buildings). ＋ Sign in to the building does the same from a dialog; a 👥 temp crew's badge asks how many, as ＋ Start task does. **＋ Start task signs them in to the building too** when they aren't in yet ("… signed in to {building} too"). Signing in at one building signs them out of another this device changes.
+- **Signing out:** a scan of someone in and on no task asks "Sign {who} out of {building}?" (in since, time so far) and signs them out by itself after 5 s, as a task sign-out does; tapping their chip waits for their own badge. Someone on a task gets the task's sign-out dialog with **🏢 Sign out of the building** beside it, which signs them out of both. **Leaving the building signs them out of their task** in that building first (its hours logged, to the minute). In and out under a minute apart is dropped ("not kept").
+- **🌙 Still in at midnight** (forgot to sign out at 4:30, or worked late): a stay from an earlier day still open is signed out at that day's midnight (`out` = midnight, `auto: 'midnight'`) as DailyWizard opens or the day rolls over, on the building's own device only (`canEditBuilding`), and the change is saved. Overtime is kept as worked: nothing caps the day before midnight. It's listed under the bar ("🌙 Signed out at midnight — a floor manager checks the time they left") until a floor manager checks it: **✓ Midnight is right**, or a time and **Save this time** (the time on that day; not before they signed in, not after midnight), each with their PIN or badge (`FloorPin.ask`). That writes `checked: { name, badge?, at, by, was? }`; with a time, `out` moves to it and `was` keeps the midnight it replaced. The Labour & Cost Wizard's 📜 Labour Log flags the unchecked ones.
+- **Where they're kept:** `_DailyWizard.buildings[<id>].attendance[<day signed in>][<at_…>] = { employee, crewSize?, in, out?, badge, by, auto?, checked? }`, saved in the building's own file with the rest of its list. A task sign-in is separate (`signIns`) and unchanged.
+- **The hours** (`docs/REPORTS.md` → "In the building"): for each person and day, their time in the building less the hours they logged on anything that day is shared labour, spread like a whole-building chore over the grams shipped. Nothing is taken from the roster's scheduled days, so a no-show costs nothing and extra time counts.
+
 ## 🪪 Sign-ins
 
 User decision 2026-10-28: a badge scan replaced the four ⏲ timers. Each employee and 👥 temp crew can have a badge, made and printed in the Labour & Cost Wizard (`docs/EmployeeWizard.md` → "🪪 Badges and 👥 Temp Crews"), and a barcode scanner on the tablet reads it.
@@ -170,7 +184,7 @@ User decision 2026-10-28: a badge scan replaced the four ⏲ timers. Each employ
   - someone already on this task is asked whether to sign out instead (no countdown);
   - a badge not recognized, or replaced, says so (and points to ⏱ Log); Cancel signs nobody in.
 - **One task at a time:** signing in to another task signs them out of the one they were on in this building first (its hours logged, "Kasia: 💧 Water plants 1h 5m logged — now on 🔎 Scout rooms"). They can sign back in to the first one later. A sign-in shown at another building (as this device last opened its file, which it can't change) gets a note only; the Labour Log flags any overlap.
-- **Signing out — a scan anywhere:** with the list on screen and no dialog open, a scan of someone signed in asks "Sign {who} out of this task?" (when they signed in, the time so far) with **⏹ Sign out** and **Stay signed in**, and signs them out by itself after 5 s (`SCAN_AUTO_S`). Tapping a chip waits for that person's own badge ("Scan {who}'s badge to sign out"; someone else's is refused). A scan of someone not signed in says to tap ＋ Start task first.
+- **Signing out — a scan anywhere:** with the list on screen and no dialog open, a scan of someone signed in asks "Sign {who} out of this task?" (when they signed in, the time so far) with **⏹ Sign out** and **Stay signed in**, and signs them out by itself after 5 s (`SCAN_AUTO_S`). Tapping a chip waits for that person's own badge ("Scan {who}'s badge to sign out"; someone else's is refused). A scan of someone signed in to no task signs them in to the building, or out of it when they're in ("🏢 In the building").
 - **The hours:** signing out logs an ordinary hours entry (`closeSignIn`) where ⏱ Log would put it — the chore's `labour[<day>][<code>]` or the event's `labour_map[<day>]` — on the day they signed in, **to the minute** (`Math.round`), signed with the badge (`initials: { name, badge }`) and with `scan: { in, out }`. A crew's are person-hours with `crewSize`. In and out under a minute apart logs nothing ("Under a minute — nothing logged").
 - **⏰ Forgotten:** a sign-in from an earlier day, or running 16 hours or more (`signInForgotten`). Its chip turns amber ("⏰ since Mon 3:00 p.m. · forgot to sign out") and stops counting. Their own badge can't close it: a scan says a floor manager sets the closing time in the Labour & Cost Wizard (📜 Labour Log → ⏰ Still signed in, `docs/EmployeeWizard.md`). They can still start another task; the forgotten one stays. A row with a sign-in stays listed (`choreForEmptyRoom`).
 - **Never dropped silently:** a sign-in whose task was deleted closes into 🧰 Miscellaneous labour, its note naming the task ("Task removed: …").
@@ -273,7 +287,7 @@ The database comes and goes as for every tool (root `CLAUDE.md` → "Tool Overla
 
 ## UI
 
-Follows the root `CLAUDE.md` UI Standards. Order: header → status bar → **✏️ Edit tasks**, or in edit mode "✏️ Editing as {name}" (single building only) → 🧰 Miscellaneous labour → daily task rows → ⏰ Still open → **Scheduled today** → **Upcoming** → footer (in edit mode **✅ Done editing** · Close Tool · **+ Add Task**).
+Follows the root `CLAUDE.md` UI Standards. Order: header → status bar → **✏️ Edit tasks**, or in edit mode "✏️ Editing as {name}" (single building only) → 🏢 In the building → 🧰 Miscellaneous labour → daily task rows → ⏰ Still open → **Scheduled today** → **Upcoming** → footer (in edit mode **✅ Done editing** · Close Tool · **+ Add Task**).
 
 ### Header
 
